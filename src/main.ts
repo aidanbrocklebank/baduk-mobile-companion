@@ -213,7 +213,9 @@ photoCanvas.addEventListener("pointerdown", (ev) => {
 photoCanvas.addEventListener("pointermove", (ev) => {
   if (dragging < 0 || !grid) return;
   const p = canvasPoint(ev);
-  corners[dragging] = { x: p.x + dragOffset.x, y: p.y + dragOffset.y };
+  // Kept on the photo so a handle can never be dragged out of reach.
+  const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
+  corners[dragging] = { x: clamp(p.x + dragOffset.x, photoCanvas.width), y: clamp(p.y + dragOffset.y, photoCanvas.height) };
   grid = gridFromCorners(grid.size, corners);
   drawPhoto();
 });

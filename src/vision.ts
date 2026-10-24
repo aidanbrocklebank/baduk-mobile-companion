@@ -50,7 +50,7 @@ interface Work {
   scale: number;
 }
 
-function downscale(img: RGBAImage, maxSide: number): Work {
+export function downscale(img: RGBAImage, maxSide: number): Work {
   const scale = Math.max(1, Math.max(img.width, img.height) / maxSide);
   const w = Math.round(img.width / scale), h = Math.round(img.height / scale);
   const out = new Uint8ClampedArray(w * h * 4);
@@ -541,6 +541,10 @@ function fitInQuad(work: Work, quad: Pt[], sizes: number[]): { det: Detection; c
     if (weights.filter((w) => w).length < 8) break;
     H = fitHomography(src, dst, weights);
   }
+  // A photo to be scored shows the whole grid, so a fit with a corner outside it is wrong (and its
+  // drag handles would be off screen).
+  const w = work.img.width * work.scale, h = work.img.height * work.scale;
+  if (gridCorners({ size: n, H }).some((c) => c.x < 0 || c.y < 0 || c.x > w || c.y > h)) return null;
   return { det: { grid: { size: n, H }, quad: quad.map((p) => ({ x: p.x * work.scale, y: p.y * work.scale })) }, coverage };
 }
 

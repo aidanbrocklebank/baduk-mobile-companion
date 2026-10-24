@@ -10,7 +10,7 @@ import { basename, join } from "node:path";
 import jpeg from "jpeg-js";
 import { BLACK, WHITE, type Stone } from "../src/board";
 import { applyH, type Pt } from "../src/geometry";
-import { classify, detectGrid, type RGBAImage } from "../src/vision";
+import { classify, detectGrid, downscale, type RGBAImage } from "../src/vision";
 import { loadJpeg } from "./jpeg";
 
 const outDir = process.argv[2] ?? "out";
@@ -53,7 +53,8 @@ for (const file of readdirSync(SAMPLES).filter((f) => /\.jpe?g$/i.test(f)).sort(
   const name = basename(file).replace(/\.jpe?g$/i, "");
   let img: RGBAImage;
   try {
-    img = loadJpeg(join(SAMPLES, file));
+    // The app shrinks photos to 1600 px before reading them (MAX_PHOTO_SIDE); do the same.
+    img = downscale(loadJpeg(join(SAMPLES, file)), 1600).img as RGBAImage;
   } catch (e) {
     console.log(`${name}: can't decode (${(e as Error).message})`);
     continue;
