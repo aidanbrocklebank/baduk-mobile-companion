@@ -1,5 +1,5 @@
 import "./style.css";
-import { ArrowLeft, ArrowRight, Camera, ImageUp, LoaderCircle, RefreshCw, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { applyH, type Pt } from "./geometry";
@@ -31,10 +31,17 @@ type Stage = 1 | 2 | 3;
 let stage: Stage = 2;
 /** Furthest step the user may jump to; confirming a step unlocks the next. */
 let unlocked: Stage = 2;
-let analysisSeq = 0;
+/** Bumped by Clear and new photos so late KataGo results for an old board are ignored. */
+let boardGeneration = 0;
 let analysing = false;
+let analysisPending = false;
+/** Shown in the Refresh button while the model downloads, e.g. "45%". */
 let katagoProgress = "";
 let katagoFailed = false;
+/** KataGo's latest suggestion and the stones it was computed for. */
+let suggestion: { key: string; dead: boolean[] } | null = null;
+/** Once the user edits dead marks or confirms them, KataGo results no longer overwrite them. */
+let deadTouched = false;
 
 function komi(): number {
   const v = parseFloat(komiInput.value);
@@ -81,12 +88,12 @@ async function loadPhoto(file: File) {
   // the user needs the photo step to drag the grid into place.
   stage = det ? 2 : 1;
   unlocked = 2;
+  boardGeneration++;
   readStones();
 }
 
 function clearBoard() {
-  analysisSeq++; // drop any analysis in flight
-  analysing = false;
+  boardGeneration++; // results for the cleared board are dropped
   photo = null;
   grid = null;
   board = null;
@@ -102,6 +109,7 @@ function readStones() {
   board = { size: grid.size, stones: cls.stones };
   uncertain = cls.confidence.map((c) => c < UNCERTAIN_BELOW);
   dead = new Array<boolean>(cls.stones.length).fill(false);
+  deadTouched = false;
   drawPhoto();
   refresh();
   analyse();
@@ -213,15 +221,17 @@ diagram.addEventListener("click", (ev) => {
     board.stones[i] = next[board.stones[i]];
     uncertain[i] = false;
     dead = new Array<boolean>(board.stones.length).fill(false);
+    deadTouched = false;
     unlocked = Math.min(unlocked, 2) as Stage;
     drawPhoto();
     refresh();
     analyse();
-  } else if (stage === 2 && !analysing) {
+  } else if (stage === 2) {
     const g = groupAt(board, i);
     if (!g) return;
     const value = !dead[i];
     for (const p of g.points) dead[p] = value;
+    deadTouched = true;
     refresh();
   }
 });
@@ -235,10 +245,17 @@ $("back").addEventListener("click", () => stage > 1 && goTo((stage - 1) as Stage
 $("next").addEventListener("click", () => {
   if (stage === 3) return;
   const next = (stage + 1) as Stage;
+  if (stage === 2) deadTouched = true; // confirmed: keep these marks even if KataGo answers later
   unlocked = Math.max(unlocked, next) as Stage;
   goTo(next);
 });
-$("refresh").addEventListener("click", () => analyse());
+$("refresh").addEventListener("click", () => {
+  if (!board) return;
+  deadTouched = false;
+  if (suggestion && suggestion.key === stonesKey(board)) dead = suggestion.dead.slice();
+  else analyse(); // its result will apply when it arrives
+  refresh();
+});
 $("clear").addEventListener("click", clearBoard);
 for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
   b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as Stage));
@@ -267,7 +284,7 @@ async function fetchModel(url: string): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    if (total) setKatagoProgress(`KataGo ${Math.round((got / total) * 100)}%`);
+    if (total) setKatagoProgress(`${Math.round((got / total) * 100)}%`);
   }
   const buf = new Uint8Array(got);
   let off = 0;
@@ -285,33 +302,53 @@ async function fetchModel(url: string): Promise<Uint8Array> {
 
 let modelBytes: Promise<Uint8Array> | null = null;
 
-async function analyse() {
-  if (!board) return;
-  const seq = ++analysisSeq;
-  const snapshot: Board = { size: board.size, stones: board.stones.slice() };
+function stonesKey(b: Board): string {
+  return b.stones.join("");
+}
+
+function getSession() {
+  modelBytes ??= fetchModel(MODEL_URL);
+  return modelBytes.then((bytes) => loadModel(bytes));
+}
+
+/**
+ * Requests KataGo suggestions for the current board. Inference can't be cancelled, so at most
+ * one run is in flight; requests made meanwhile collapse into a single follow-up run on the
+ * latest stones instead of queueing behind each other.
+ */
+function analyse() {
+  analysisPending = true;
+  if (!analysing) void runAnalyses();
+}
+
+async function runAnalyses() {
   analysing = true;
   katagoFailed = false;
-  setKatagoProgress("KataGo…");
-  try {
-    modelBytes ??= fetchModel(MODEL_URL);
-    const session = await loadModel(await modelBytes);
-    if (seq !== analysisSeq) return;
-    const t0 = performance.now();
-    const own = await estimateOwnership(session, snapshot, komi());
-    if (seq !== analysisSeq) return;
-    dead = suggestDead(snapshot, own.ownership);
-    analysing = false;
-    const lead = own.blackLead;
-    console.info(`KataGo: ${Math.round(performance.now() - t0)} ms, expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}`);
-    refresh();
-  } catch (e) {
-    if (seq !== analysisSeq) return;
-    analysing = false;
-    katagoFailed = true;
-    modelBytes = null;
-    console.error("KataGo failed", e);
-    refresh();
+  refresh();
+  while (analysisPending && board) {
+    analysisPending = false;
+    const generation = boardGeneration;
+    const snapshot: Board = { size: board.size, stones: board.stones.slice() };
+    const key = stonesKey(snapshot);
+    try {
+      const session = await getSession();
+      setKatagoProgress("");
+      const t0 = performance.now();
+      const own = await estimateOwnership(session, snapshot, komi());
+      const lead = own.blackLead;
+      console.info(`KataGo: ${Math.round(performance.now() - t0)} ms, expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}`);
+      if (generation !== boardGeneration || !board || stonesKey(board) !== key) continue; // stale
+      suggestion = { key, dead: suggestDead(snapshot, own.ownership) };
+      if (!deadTouched) dead = suggestion.dead.slice();
+    } catch (e) {
+      katagoFailed = true;
+      modelBytes = null;
+      console.error("KataGo failed", e);
+      break;
+    }
   }
+  analysing = false;
+  refresh();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -350,12 +387,10 @@ function refresh() {
   $("back").hidden = stage === 1;
   $("refresh").hidden = stage !== 2;
   $("next").hidden = stage === 3;
-  ($("refresh") as HTMLButtonElement).disabled = analysing;
-  const waiting = stage === 2 && analysing;
-  ($("next") as HTMLButtonElement).disabled = waiting;
-  $("next-spin").hidden = !waiting;
-  $("next-arrow").hidden = waiting;
-  $("next-label").textContent = waiting ? katagoProgress : stage === 1 ? "Confirm stones" : "Confirm groups";
+  // KataGo never blocks anything: the Refresh icon spins while it works.
+  $("refresh-icon").classList.toggle("spin", analysing);
+  $("refresh-label").textContent = analysing && katagoProgress ? katagoProgress : "Refresh";
+  $("next-label").textContent = stage === 1 ? "Confirm stones" : "Confirm groups";
   statusEl.textContent = instructions();
   statusEl.hidden = !statusEl.textContent;
 
@@ -405,4 +440,9 @@ sizeSelect.addEventListener("change", () => {
   readStones();
 });
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, LoaderCircle, RefreshCw, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X } });
+
+// Warm KataGo up in the background so the first photo doesn't wait for the model.
+getSession().catch(() => {
+  modelBytes = null; // retried on the first analysis
+});

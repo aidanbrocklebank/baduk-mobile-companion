@@ -86,13 +86,14 @@ export interface Ownership {
 }
 
 /**
- * Runs the net from both players' perspectives under several symmetries and averages.
- * Four symmetries on smaller boards, two on 19x19, to stay quick on a phone (b18 on wasm).
+ * Runs the net from both players' perspectives (optionally under extra symmetries) and averages.
+ * One orientation by default: on the samples, 8 symmetries gave identical dead-stone calls at
+ * ~6x the cost (see TECH.md).
  */
-export async function estimateOwnership(session: ort.InferenceSession, board: Board, komi: number): Promise<Ownership> {
+export async function estimateOwnership(session: ort.InferenceSession, board: Board, komi: number, symmetries?: number[]): Promise<Ownership> {
   const { size } = board;
   const area = size * size;
-  const syms = size <= 13 ? [0, 3, 4, 7] : [0, 7];
+  const syms = symmetries ?? [0];
   const items: { pla: Color; sym: number }[] = [];
   for (const pla of [BLACK, WHITE] as Color[]) for (const sym of syms) items.push({ pla, sym });
 

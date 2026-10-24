@@ -52,9 +52,15 @@ oblique one, so there's no offset correction yet.
   We leave move history, ko, ladders (14–17) and pass-alive area (18–19) at zero. On sample 1,
   `check_onnx.py` showed identical ownership with and without ladder/area planes, and the TS
   output matched Python exactly.
-- **Inference:** a batch of both players to move × symmetries [0, 3, 4, 7] (2 on 19×19).
-  Ownership is sign-flipped for White and un-symmetrised, then averaged. About 0.8–2 s in Node
-  and about 3 s in desktop Firefox (single-threaded wasm, proxy worker).
+- **Inference:** a batch of both players to move, in a single orientation by default. Ownership
+  is sign-flipped for White, then averaged. `estimateOwnership` takes optional extra symmetries.
+  On all 5 samples, 1 vs 4 vs 8 symmetries gave identical dead-stone calls, with every stone at
+  least 0.24 from the threshold. The cost was about 0.45 s vs 1.5 s vs 3 s in Node, so we use 1.
+  In desktop Firefox, a run takes about 0.4 s with cross-origin isolation (multi-threaded wasm)
+  and was about 3.3 s single-threaded with 4 symmetries.
+- **Threads:** `vite.config.ts` sends COOP/COEP headers so the page is cross-origin isolated
+  and onnxruntime can use threaded wasm. That only takes effect in a secure context
+  (localhost/https). Plain-http LAN access on the phone stays single-threaded.
 - **Dead stones:** per connected chain, mean ownership × colour sign < −0.4 means dead. Seki
   stones sit near 0 and stay alive. Unsettled (mid-game) groups also stay alive, which is
   deliberate: the user marks those by hand.
@@ -77,16 +83,23 @@ implemented yet.
   the board wasn't detected, so the grid can be dragged into place. `unlocked` is the furthest
   stage reachable from the stepper. Confirming a stage raises it, and any change to the stones
   (tap, corner drag, size change) caps it at 2, so the dead stones get re-confirmed.
-- KataGo starts as soon as the stones are read. While it runs (or downloads), the Confirm groups
-  button shows a spinner and progress, and Refresh and group taps are disabled. On failure,
-  stage 2's instruction says so and dead stones are marked by hand.
+- KataGo never blocks anything. Confirm and group taps always work. While it runs, the Refresh
+  icon spins, and its label shows the download percentage while the model downloads.
+  `deadTouched` (set by a group tap or Confirm groups) stops a late answer overwriting the
+  user's marks. The answer is still kept in `suggestion`, and Refresh applies it (or requests a
+  new run), clearing `deadTouched`. On failure, stage 2's instruction says so.
+- Analyses are coalesced (`analyse` / `runAnalyses`). Inference can't be cancelled, so at most
+  one run is in flight, and any requests during it collapse into one follow-up on the latest
+  stones. Before this, each stone edit queued a ~3 s run, which made step 2 very slow after a
+  few edits. Results are dropped if the stones or `boardGeneration` (bumped by Clear and new
+  photos) changed meanwhile.
+- The model starts loading (and the session is created) when the page opens, so the first
+  photo doesn't wait for it.
 - Text under the board is limited to plain instructions, by request. Diagnostics such as
   KataGo's timing and expected lead go to the console.
 - The start screen shows only the big Camera and Gallery buttons. The header Clear button shows
-  while a board is loaded and returns there, and an in-flight analysis is dropped through the
-  sequence number.
-- An analysis sequence number drops stale KataGo results. Any stone edit (or corner drag)
-  clears the dead marks and re-runs KataGo.
+  while a board is loaded and returns there.
+- Any stone edit (or corner drag) clears the dead marks and re-runs KataGo.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
   pointer-up.
 

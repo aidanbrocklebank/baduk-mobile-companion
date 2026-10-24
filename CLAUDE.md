@@ -71,4 +71,7 @@ npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's 
 - The Cache API, multi-threaded wasm and SharedArrayBuffer only work in a secure context, so
   plain-http LAN testing on the phone is single-threaded and doesn't keep the model in the
   Cache API.
+- KataGo must never block the UI flow. Its answers only fill in dead marks the user hasn't
+  touched (see TECH.md, UI).
+- Changing `vite.config.ts` restarts the dev server, which reloads open pages.
 - Vision code must stay DOM-free (it takes a plain RGBA image) so the Node harness can run it.
