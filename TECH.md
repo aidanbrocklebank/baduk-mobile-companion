@@ -23,7 +23,10 @@ The classical pipeline read all 5 samples perfectly.
    score ≈0 and only thin lines respond. Column and row sums give profiles.
 4. **Axis fit:** for N in {9, 13, 19}, search start and spacing to maximise
    mean(profile at the lines) − mean(profile at the midpoints). The midpoint penalty stops a
-   19×19 board being fitted as 9 lines at double spacing. Pick the N with the best combined x+y score.
+   19×19 board being fitted as 9 lines at double spacing. A third term subtracts the response one
+   spacing beyond each end. Without it, N adjacent lines of a bigger board score as well per line
+   as the full grid: a real 13×13 photo was read as 9×9. Pick the N with the best combined x+y
+   score. The UI's size dropdown re-runs detection restricted to one N, as a per-photo override.
 5. **Per-line refinement:** each line's two endpoints move ±0.2 spacing to maximise the response
    along the segment. Intersect the lines, map back to the image, and least-squares fit the
    homography (grid coords → image). Refit twice, dropping points more than 0.2 cell from the
