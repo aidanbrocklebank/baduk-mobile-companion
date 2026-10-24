@@ -38,6 +38,20 @@ npm run build      # static site in dist/
 On the phone, open `http://<pc-ip>:5173`. The first analysis downloads the model (115 MB),
 after which the browser caches it.
 
+## Android app
+
+The app also builds as an Android APK (Capacitor). The APK bundles everything, including the
+KataGo model, so it works offline and doesn't need the PC.
+
+Requirements: the Android SDK (`android/local.properties` points `sdk.dir` at it, and is
+gitignored) and JDK 21.
+
+```powershell
+$env:JAVA_HOME = "C:\path\to\jdk-21"
+npm run apk        # -> android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## Using it
 
 Set the komi at the top. The board size is detected, but you can override it there too. Then

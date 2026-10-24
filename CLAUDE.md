@@ -24,6 +24,8 @@ for future sessions. Put the in-depth material in `TECH.md`.
 - TypeScript + Vite, no framework. Icons from `lucide` (npm, bundled locally).
 - `onnxruntime-web` (wasm) runs a KataGo b18c384nbt network exported to ONNX.
 - Python (in `model-build/`, its own venv) is used only to export the model, never at runtime.
+- Capacitor 8 wraps `dist/` as an Android app (`android/`, app id
+  `com.aidanbrocklebank.gophotoscorer`). Gradle needs JDK 21 (`C:\path\to\jdk-21`).
 - `public/models/katago.onnx` (115 MB) is generated and gitignored, as are `model-build/.venv`,
   `model-build/dl` and `model-build/katago-src`. See README for how to regenerate it.
 
@@ -46,6 +48,9 @@ npm install
 npm run dev                       # Vite on :5173, LAN-visible; don't start if already running
 npm run check                     # tsc type-check; run before handing changes over
 npm run build                     # tsc + static build to dist/
+npm run apk                       # build + cap sync + debug APK (set JAVA_HOME to JDK 21 first)
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.aidanbrocklebank.gophotoscorer/.MainActivity
 npm run samples -- <outDir>       # read every sample photo, diff against ground truth, write overlays
 npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's ground truth
 ```
@@ -73,5 +78,9 @@ npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's 
   Cache API.
 - KataGo must never block the UI flow. Its answers only fill in dead marks the user hasn't
   touched (see TECH.md, UI).
+- Browser bundles alias `onnxruntime-web` to `onnxruntime-web/wasm` (vite.config.ts). Node tools
+  must keep the default entry, because the wasm-only build can't load its wasm from disk.
+- In the Android app (`isNativeApp()`), the model is read straight from the APK assets and not
+  copied into the Cache API.
 - Changing `vite.config.ts` restarts the dev server, which reloads open pages.
 - Vision code must stay DOM-free (it takes a plain RGBA image) so the Node harness can run it.

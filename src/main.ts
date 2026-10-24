@@ -270,9 +270,15 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
 // ---------------------------------------------------------------------------------------------
 // KataGo dead-stone suggestions
 
+/** True inside the Capacitor Android app, where the model ships in the APK's assets. */
+function isNativeApp(): boolean {
+  return Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+}
+
 async function fetchModel(url: string): Promise<Uint8Array> {
   let cache: Cache | null = null;
   try {
+    if (isNativeApp()) throw new Error("bundled"); // already local; don't duplicate 115 MB in the cache
     cache = await caches.open("katago-models-v1");
     const hit = await cache.match(url);
     if (hit) return new Uint8Array(await hit.arrayBuffer());
