@@ -4,7 +4,7 @@ import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from 
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { applyH, type Pt } from "./geometry";
 import { estimateOwnership, loadModel, suggestDead } from "./katago";
-import { classify, detectGrid, gridCorners, gridFromCorners, type GridFit, type RGBAImage } from "./vision";
+import { BOARD_SIZES, classify, detectGrid, gridCorners, gridFromCorners, type GridFit, type RGBAImage } from "./vision";
 
 const MODEL_URL = "models/katago.onnx";
 const MAX_PHOTO_SIDE = 1600;
@@ -51,10 +51,8 @@ function komi(): number {
 try {
   const saved = localStorage.getItem("komi");
   if (saved) komiInput.value = saved;
-  const savedSize = localStorage.getItem("size");
-  if (savedSize) sizeSelect.value = savedSize;
 } catch {
-  // storage unavailable: keep the defaults
+  // storage unavailable: keep the default
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -80,20 +78,22 @@ async function loadPhoto(file: File) {
   stage = 2;
   unlocked = 2;
   boardGeneration++;
-  if (!detectBoard()) stage = 1;
+  if (!detectBoard(BOARD_SIZES)) stage = 1;
   refresh();
 }
 
 /**
- * Finds the grid in the photo for the board size chosen in the settings, then reads the stones.
+ * Finds the grid in the photo, trying the given board sizes (all of them for a new photo; just
+ * the dropdown's when the user overrides it), then reads the stones and shows the size found.
  * Returns false if the board wasn't found (a centred grid is used, for dragging into place).
  */
-function detectBoard(): boolean {
+function detectBoard(sizes: number[]): boolean {
   if (!photo) return false;
   const n = parseInt(sizeSelect.value, 10);
-  const det = detectGrid(photo.img, [n]);
+  const det = detectGrid(photo.img, sizes);
   if (det) {
     grid = det.grid;
+    sizeSelect.value = String(grid.size);
   } else {
     const { width: w, height: h } = photo.img;
     const m = Math.min(w, h) * 0.15;
@@ -265,7 +265,7 @@ $("refresh").addEventListener("click", () => {
   if (!board) return;
   if (stage === 1) {
     // Stones step: find the grid again from scratch (drops corner drags and stone edits).
-    detectBoard();
+    detectBoard([parseInt(sizeSelect.value, 10)]);
   } else {
     deadTouched = false;
     if (suggestion && suggestion.key === stonesKey(board)) dead = suggestion.dead.slice();
@@ -466,15 +466,9 @@ komiInput.addEventListener("input", () => {
   refresh();
 });
 
-sizeSelect.addEventListener("change", () => {
-  try {
-    localStorage.setItem("size", sizeSelect.value);
-  } catch {
-    // ignore
-  }
-  // A different line count needs a fresh fit; the old grid's corners may be wrong.
-  detectBoard();
-});
+// Overrides the detected size for this photo. A different line count needs a fresh fit, since
+// the old grid's corners may be wrong.
+sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
 
 createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X } });
 

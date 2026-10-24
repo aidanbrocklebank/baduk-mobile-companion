@@ -234,7 +234,11 @@ function fitAxis(p: Float32Array, n: number): AxisFit {
       let on = 0, off = 0;
       for (let i = 0; i < n; i++) on += sampleProfile(p, start + i * spacing);
       for (let i = 0; i < n - 1; i++) off += sampleProfile(p, start + (i + 0.5) * spacing);
-      const score = (on / n - off / (n - 1)) / mean;
+      // Lines continuing beyond the fit mean it's a subset of a bigger grid (e.g. 9 of a
+      // 13x13 board's lines, which otherwise scores as well per line as the full 13).
+      let beyond = 0;
+      for (const pos of [start - spacing, start + n * spacing]) beyond += sampleProfile(p, pos);
+      const score = (on / n - off / (n - 1) - beyond / 2) / mean;
       if (score > best.score) best = { start, spacing, score };
     }
   }
