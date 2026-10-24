@@ -35,6 +35,14 @@
         </provider>
     </application>
 
+    <!-- Package visibility (Android 11+): without this, Capacitor's check for a camera app fails
+         and <input capture> falls back to the gallery picker. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

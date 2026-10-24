@@ -51,8 +51,10 @@ function komi(): number {
 try {
   const saved = localStorage.getItem("komi");
   if (saved) komiInput.value = saved;
+  const savedSize = localStorage.getItem("size");
+  if (savedSize) sizeSelect.value = savedSize;
 } catch {
-  // storage unavailable: keep the default
+  // storage unavailable: keep the defaults
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -65,31 +67,41 @@ async function loadPhoto(file: File) {
   c.width = Math.round(bmp.width * scale);
   c.height = Math.round(bmp.height * scale);
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  // Phone photos are ~12 MP; the default low-quality downscale aliases the thin grid lines.
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   photo = { bitmap: c, img: ctx.getImageData(0, 0, c.width, c.height) };
 
   showStartMessage("Reading the board…");
   await nextFrame();
-  const det = detectGrid(photo.img);
-  if (det) {
-    grid = det.grid;
-  } else {
-    // Fall back to a centred grid the user can drag into place.
-    const n = parseInt(sizeSelect.value, 10);
-    const m = Math.min(c.width, c.height) * 0.15;
-    grid = gridFromCorners(n, [
-      { x: m, y: m }, { x: c.width - m, y: m }, { x: c.width - m, y: c.height - m }, { x: m, y: c.height - m },
-    ]);
-  }
-  sizeSelect.value = String(grid.size);
-  corners = gridCorners(grid);
   showStartMessage("");
   // The stone read is usually right, so start at the dead stones. If the board wasn't found,
   // the user needs the photo step to drag the grid into place.
-  stage = det ? 2 : 1;
+  stage = 2;
   unlocked = 2;
   boardGeneration++;
+  if (!detectBoard()) stage = 1;
+  refresh();
+}
+
+/**
+ * Finds the grid in the photo for the board size chosen in the settings, then reads the stones.
+ * Returns false if the board wasn't found (a centred grid is used, for dragging into place).
+ */
+function detectBoard(): boolean {
+  if (!photo) return false;
+  const n = parseInt(sizeSelect.value, 10);
+  const det = detectGrid(photo.img, [n]);
+  if (det) {
+    grid = det.grid;
+  } else {
+    const { width: w, height: h } = photo.img;
+    const m = Math.min(w, h) * 0.15;
+    grid = gridFromCorners(n, [{ x: m, y: m }, { x: w - m, y: m }, { x: w - m, y: h - m }, { x: m, y: h - m }]);
+  }
+  corners = gridCorners(grid);
   readStones();
+  return det !== null;
 }
 
 function clearBoard() {
@@ -251,9 +263,14 @@ $("next").addEventListener("click", () => {
 });
 $("refresh").addEventListener("click", () => {
   if (!board) return;
-  deadTouched = false;
-  if (suggestion && suggestion.key === stonesKey(board)) dead = suggestion.dead.slice();
-  else analyse(); // its result will apply when it arrives
+  if (stage === 1) {
+    // Stones step: find the grid again from scratch (drops corner drags and stone edits).
+    detectBoard();
+  } else {
+    deadTouched = false;
+    if (suggestion && suggestion.key === stonesKey(board)) dead = suggestion.dead.slice();
+    else analyse(); // its result will apply when it arrives
+  }
   // Usually instant, so give the press visible feedback: one turn of the icon.
   const icon = $("refresh-icon");
   icon.classList.remove("spin-once");
@@ -397,7 +414,10 @@ function refresh() {
     b.disabled = s > unlocked;
   });
   $("back").hidden = stage === 1;
-  $("refresh").hidden = stage !== 2;
+  $("refresh").hidden = stage === 3;
+  $("refresh").title = stage === 1
+    ? "Find the grid in the photo again, discarding your changes"
+    : "Discard your changes and use KataGo's suggestions again";
   $("next").hidden = stage === 3;
   // KataGo never blocks anything: the Refresh icon spins while it works.
   $("refresh-icon").classList.toggle("spin", analysing);
@@ -447,9 +467,13 @@ komiInput.addEventListener("input", () => {
 });
 
 sizeSelect.addEventListener("change", () => {
-  if (!photo || !grid) return;
-  grid = gridFromCorners(parseInt(sizeSelect.value, 10), corners);
-  readStones();
+  try {
+    localStorage.setItem("size", sizeSelect.value);
+  } catch {
+    // ignore
+  }
+  // A different line count needs a fresh fit; the old grid's corners may be wrong.
+  detectBoard();
 });
 
 createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X } });
