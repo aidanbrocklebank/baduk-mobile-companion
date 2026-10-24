@@ -35,26 +35,24 @@ npm run dev        # http://localhost:5173, also reachable from a phone on the s
 npm run build      # static site in dist/
 ```
 
-On the phone, open `http://<pc-ip>:5173`. **Photo** opens the camera and **Gallery** picks an
-existing picture. The first analysis downloads the model (115 MB), after which the browser
-caches it.
+On the phone, open `http://<pc-ip>:5173`. The first analysis downloads the model (115 MB),
+after which the browser caches it.
 
 ## Using it
 
 Set the komi at the top. The board size is detected, but you can override it there too. Then
-take a photo from roughly above the board, with the whole grid in frame. Scoring runs in three
-steps:
+press **Camera** or **Gallery**. The app reads the board and opens at step 2:
 
-1. **Stones**: check the red grid on the photo. If it's off, drag the four corner handles onto
-   the corner intersections. On the board below, tap a point to cycle empty → black → white.
-   Red dashed rings mark points that were hard to read.
+1. **Stones**: the photo with the fitted grid. If the grid is off, drag the corner handles onto
+   the corner intersections. Tap a point on the board to cycle its stone colour. Red dashed
+   rings mark points that were hard to read. Press **Confirm stones** when done.
 2. **Dead stones**: KataGo's suggested dead stones are shown faded. Tap a group to mark it dead
-   or alive. **Reset** goes back to KataGo's suggestions.
+   or alive. **Refresh** goes back to KataGo's suggestions. Press **Confirm groups** to score.
 3. **Score**: Chinese area scoring (stones + surrounded empty points) plus komi. Small squares
    show the area each side counts.
 
-The score only appears once you confirm the dead stones. You can go back to any earlier step.
-Changing the stones discards the dead-stone marks and asks KataGo again.
+You can jump back and forth between any steps you've already reached. Changing the stones means
+the dead stones must be confirmed again. **Clear** returns to the start screen.
 
 ## Testing against sample photos
 

@@ -72,9 +72,19 @@ implemented yet.
 - The model is fetched with progress and stored in the Cache API when it's available
   (`katago-models-v1`).
 - Three stages (`stage` in main.ts): 1 fix stones (photo + board, uncertain rings), 2 confirm
-  dead (KataGo marks, tap groups, Reset), 3 score (territory squares + score card). You can't
-  skip ahead in the stepper. KataGo starts as soon as the stones are read, so step 2 is usually
-  ready. Until it finishes, Confirm/Reset and group taps are disabled.
+  dead (KataGo marks, tap groups, Refresh), 3 score (territory squares + score card).
+- A new photo opens at stage 2, because the stone read is usually right. It opens at stage 1 if
+  the board wasn't detected, so the grid can be dragged into place. `unlocked` is the furthest
+  stage reachable from the stepper. Confirming a stage raises it, and any change to the stones
+  (tap, corner drag, size change) caps it at 2, so the dead stones get re-confirmed.
+- KataGo starts as soon as the stones are read. While it runs (or downloads), the Confirm groups
+  button shows a spinner and progress, and Refresh and group taps are disabled. On failure,
+  stage 2's instruction says so and dead stones are marked by hand.
+- Text under the board is limited to plain instructions, by request. Diagnostics such as
+  KataGo's timing and expected lead go to the console.
+- The start screen shows only the big Camera and Gallery buttons. The header Clear button shows
+  while a board is loaded and returns there, and an in-flight analysis is dropped through the
+  sequence number.
 - An analysis sequence number drops stale KataGo results. Any stone edit (or corner drag)
   clears the dead marks and re-runs KataGo.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on

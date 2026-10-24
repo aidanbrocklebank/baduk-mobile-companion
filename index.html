@@ -9,16 +9,7 @@
   <body>
     <header class="topbar">
       <h1>Go Photo Scorer</h1>
-      <div class="actions">
-        <label class="btn primary">
-          <i data-lucide="camera"></i><span>Photo</span>
-          <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
-        </label>
-        <label class="btn">
-          <i data-lucide="image-up"></i><span>Gallery</span>
-          <input id="file-input" type="file" accept="image/*" hidden />
-        </label>
-      </div>
+      <button id="clear" class="btn" hidden><i data-lucide="x"></i><span>Clear</span></button>
     </header>
 
     <main>
@@ -33,9 +24,16 @@
         </label>
       </section>
 
-      <section id="intro" class="card">
-        <p>Take a photo of a finished game from roughly above the board, with the whole grid in frame.</p>
-        <p>Then fix any misread stones, confirm the dead stones (KataGo suggests them), and get the score under Chinese (area) rules.</p>
+      <section id="start" class="start">
+        <label class="big-btn primary">
+          <i data-lucide="camera"></i><span>Camera</span>
+          <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
+        </label>
+        <label class="big-btn">
+          <i data-lucide="image-up"></i><span>Gallery</span>
+          <input id="file-input" type="file" accept="image/*" hidden />
+        </label>
+        <p id="start-msg" class="start-msg" hidden></p>
       </section>
 
       <ol id="steps" class="steps" hidden>
@@ -46,7 +44,7 @@
 
       <section id="photo-section" class="card" hidden>
         <canvas id="photo"></canvas>
-        <p class="hint">If the red grid is off, drag the corner handles onto the four corner intersections.</p>
+        <p class="hint">Drag the corner handles onto the corner intersections if the grid is off.</p>
       </section>
 
       <section id="board-section" class="card" hidden>
@@ -54,8 +52,12 @@
         <p id="status" class="status"></p>
         <div class="nav">
           <button id="back" class="btn"><i data-lucide="arrow-left"></i><span>Back</span></button>
-          <button id="reset" class="btn" title="Discard your changes and use KataGo's suggestions again"><i data-lucide="rotate-ccw"></i><span>Reset</span></button>
-          <button id="next" class="btn primary"><span id="next-label">Next</span><i data-lucide="arrow-right"></i></button>
+          <button id="refresh" class="btn" title="Discard your changes and use KataGo's suggestions again"><i data-lucide="refresh-cw"></i><span>Refresh</span></button>
+          <button id="next" class="btn primary">
+            <span id="next-spin" class="spin" hidden><i data-lucide="loader-circle"></i></span>
+            <span id="next-label">Next</span>
+            <span id="next-arrow"><i data-lucide="arrow-right"></i></span>
+          </button>
         </div>
       </section>
 

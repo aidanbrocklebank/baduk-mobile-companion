@@ -1,5 +1,5 @@
 import "./style.css";
-import { ArrowLeft, ArrowRight, Camera, ImageUp, RotateCcw, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, ImageUp, LoaderCircle, RefreshCw, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { applyH, type Pt } from "./geometry";
@@ -26,11 +26,15 @@ let corners: Pt[] = [];
 let board: Board | null = null;
 let uncertain: boolean[] = [];
 let dead: boolean[] = [];
+type Stage = 1 | 2 | 3;
 /** 1: fix stones, 2: confirm dead stones, 3: score. */
-let stage: 1 | 2 | 3 = 1;
+let stage: Stage = 2;
+/** Furthest step the user may jump to; confirming a step unlocks the next. */
+let unlocked: Stage = 2;
 let analysisSeq = 0;
 let analysing = false;
-let katagoStatus = "";
+let katagoProgress = "";
+let katagoFailed = false;
 
 function komi(): number {
   const v = parseFloat(komiInput.value);
@@ -57,7 +61,7 @@ async function loadPhoto(file: File) {
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   photo = { bitmap: c, img: ctx.getImageData(0, 0, c.width, c.height) };
 
-  setStatus("Reading the board…");
+  showStartMessage("Reading the board…");
   await nextFrame();
   const det = detectGrid(photo.img);
   if (det) {
@@ -72,14 +76,28 @@ async function loadPhoto(file: File) {
   }
   sizeSelect.value = String(grid.size);
   corners = gridCorners(grid);
-  $("intro").hidden = true;
-  stage = 1;
+  showStartMessage("");
+  // The stone read is usually right, so start at the dead stones. If the board wasn't found,
+  // the user needs the photo step to drag the grid into place.
+  stage = det ? 2 : 1;
+  unlocked = 2;
   readStones();
-  if (!det) setStatus("Couldn't find the board automatically. Drag the corners onto the grid.");
 }
 
+function clearBoard() {
+  analysisSeq++; // drop any analysis in flight
+  analysing = false;
+  photo = null;
+  grid = null;
+  board = null;
+  showStartMessage("");
+  refresh();
+}
+
+/** Called whenever the stones change wholesale; dead marks must be re-confirmed afterwards. */
 function readStones() {
   if (!photo || !grid) return;
+  unlocked = Math.min(unlocked, 2) as Stage;
   const cls = classify(photo.img, grid);
   board = { size: grid.size, stones: cls.stones };
   uncertain = cls.confidence.map((c) => c < UNCERTAIN_BELOW);
@@ -195,6 +213,7 @@ diagram.addEventListener("click", (ev) => {
     board.stones[i] = next[board.stones[i]];
     uncertain[i] = false;
     dead = new Array<boolean>(board.stones.length).fill(false);
+    unlocked = Math.min(unlocked, 2) as Stage;
     drawPhoto();
     refresh();
     analyse();
@@ -207,16 +226,22 @@ diagram.addEventListener("click", (ev) => {
   }
 });
 
-function goTo(s: typeof stage) {
+function goTo(s: Stage) {
   stage = s;
   refresh();
   window.scrollTo({ top: 0 });
 }
-$("back").addEventListener("click", () => stage > 1 && goTo((stage - 1) as typeof stage));
-$("next").addEventListener("click", () => stage < 3 && goTo((stage + 1) as typeof stage));
-$("reset").addEventListener("click", () => analyse());
+$("back").addEventListener("click", () => stage > 1 && goTo((stage - 1) as Stage));
+$("next").addEventListener("click", () => {
+  if (stage === 3) return;
+  const next = (stage + 1) as Stage;
+  unlocked = Math.max(unlocked, next) as Stage;
+  goTo(next);
+});
+$("refresh").addEventListener("click", () => analyse());
+$("clear").addEventListener("click", clearBoard);
 for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
-  b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as typeof stage));
+  b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as Stage));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -242,7 +267,7 @@ async function fetchModel(url: string): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    if (total) setStatus(`Downloading KataGo model… ${Math.round((got / total) * 100)}%`, true);
+    if (total) setKatagoProgress(`KataGo ${Math.round((got / total) * 100)}%`);
   }
   const buf = new Uint8Array(got);
   let off = 0;
@@ -265,64 +290,74 @@ async function analyse() {
   const seq = ++analysisSeq;
   const snapshot: Board = { size: board.size, stones: board.stones.slice() };
   analysing = true;
-  refresh();
+  katagoFailed = false;
+  setKatagoProgress("KataGo…");
   try {
-    setStatus("Loading KataGo…", true);
     modelBytes ??= fetchModel(MODEL_URL);
     const session = await loadModel(await modelBytes);
     if (seq !== analysisSeq) return;
-    setStatus("KataGo is looking for dead stones…", true);
     const t0 = performance.now();
     const own = await estimateOwnership(session, snapshot, komi());
     if (seq !== analysisSeq) return;
     dead = suggestDead(snapshot, own.ownership);
     analysing = false;
     const lead = own.blackLead;
-    setStatus(`KataGo's suggestions are shown faded (${Math.round(performance.now() - t0)} ms). Tap a group to mark it dead or alive.`, true);
-    console.info(`KataGo expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}`);
+    console.info(`KataGo: ${Math.round(performance.now() - t0)} ms, expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}`);
     refresh();
   } catch (e) {
     if (seq !== analysisSeq) return;
     analysing = false;
-    refresh();
+    katagoFailed = true;
     modelBytes = null;
-    setStatus(`KataGo unavailable: ${(e as Error).message}. Tap groups to mark them dead by hand.`, true);
+    console.error("KataGo failed", e);
+    refresh();
   }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Rendering
 
-const HINTS = {
-  1: "Tap a point to cycle empty → black → white. Red dashed rings mark points that were hard to read.",
-  3: "Small squares show the area each side counts.",
-};
+function setKatagoProgress(text: string) {
+  katagoProgress = text;
+  refresh();
+}
 
-/** Sets the status line; `katago` messages are kept for the dead-stone step. */
-function setStatus(text: string, katago = false) {
-  if (katago) katagoStatus = text;
-  else statusEl.textContent = text;
-  if (katago && stage === 2) statusEl.textContent = text;
+function showStartMessage(text: string) {
+  $("start-msg").textContent = text;
+  $("start-msg").hidden = !text;
+}
+
+function instructions(): string {
+  if (stage === 1) return "Tap a point to cycle the stone colour.";
+  if (stage === 2) return katagoFailed ? "KataGo couldn't run. Tap a group to mark it dead or alive." : "Tap a group to mark it dead or alive.";
+  return "";
 }
 
 function refresh() {
+  const loaded = board !== null;
+  $("start").hidden = loaded;
+  $("clear").hidden = !loaded;
+  for (const id of ["steps", "board-section"]) $(id).hidden = !loaded;
+  $("photo-section").hidden = !loaded || stage !== 1;
+  $("score-section").hidden = !loaded || stage !== 3;
   if (!board) return;
-  for (const id of ["steps", "board-section"]) $(id).hidden = false;
-  $("photo-section").hidden = stage !== 1;
-  $("score-section").hidden = stage !== 3;
+
   document.querySelectorAll<HTMLButtonElement>("#steps button").forEach((b) => {
     const s = parseInt(b.dataset.stage!, 10);
     b.setAttribute("aria-current", String(s === stage));
-    // Can't skip ahead past an unconfirmed step.
-    b.disabled = s > stage;
+    b.disabled = s > unlocked;
   });
   $("back").hidden = stage === 1;
-  $("reset").hidden = stage !== 2;
+  $("refresh").hidden = stage !== 2;
   $("next").hidden = stage === 3;
-  ($("reset") as HTMLButtonElement).disabled = analysing;
-  ($("next") as HTMLButtonElement).disabled = stage === 2 && analysing;
-  $("next-label").textContent = stage === 1 ? "Stones look right" : "Confirm dead stones";
-  statusEl.textContent = stage === 2 ? katagoStatus : HINTS[stage];
+  ($("refresh") as HTMLButtonElement).disabled = analysing;
+  const waiting = stage === 2 && analysing;
+  ($("next") as HTMLButtonElement).disabled = waiting;
+  $("next-spin").hidden = !waiting;
+  $("next-arrow").hidden = waiting;
+  $("next-label").textContent = waiting ? katagoProgress : stage === 1 ? "Confirm stones" : "Confirm groups";
+  statusEl.textContent = instructions();
+  statusEl.hidden = !statusEl.textContent;
 
   const score = scoreArea(board, dead, komi());
   const noDead = new Array<boolean>(board.stones.length).fill(false);
@@ -351,7 +386,7 @@ for (const id of ["camera-input", "file-input"]) {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) loadPhoto(file).catch((e) => setStatus(`Couldn't load that photo: ${(e as Error).message}`));
+    if (file) loadPhoto(file).catch((e) => showStartMessage(`Couldn't load that photo: ${(e as Error).message}`));
   });
 }
 
@@ -370,4 +405,4 @@ sizeSelect.addEventListener("change", () => {
   readStones();
 });
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RotateCcw } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, LoaderCircle, RefreshCw, X } });
