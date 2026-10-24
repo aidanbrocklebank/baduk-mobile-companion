@@ -1,5 +1,5 @@
 import "./style.css";
-import { Camera, ImageUp, Pencil, RefreshCw, Skull, createIcons } from "lucide";
+import { Camera, ImageUp, Pencil, RotateCcw, Skull, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { applyH, type Pt } from "./geometry";
@@ -209,6 +209,8 @@ function setMode(m: typeof mode) {
   mode = m;
   $("mode-stones").setAttribute("aria-checked", String(m === "stones"));
   $("mode-dead").setAttribute("aria-checked", String(m === "dead"));
+  // Resetting only makes sense for dead marks; stone edits re-run KataGo automatically.
+  $("reanalyse").hidden = m !== "dead";
 }
 $("mode-stones").addEventListener("click", () => setMode("stones"));
 $("mode-dead").addEventListener("click", () => setMode("dead"));
@@ -335,4 +337,4 @@ sizeSelect.addEventListener("change", () => {
   readStones();
 });
 
-createIcons({ icons: { Camera, ImageUp, Pencil, Skull, RefreshCw } });
+createIcons({ icons: { Camera, ImageUp, Pencil, Skull, RotateCcw } });

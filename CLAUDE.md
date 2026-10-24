@@ -53,7 +53,7 @@ npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's 
 ## Verifying changes
 
 - Vision changes: `npm run samples` must stay at `0 wrong`. Look at the overlay JPEGs it writes
-  (the grid is red, black reads are green dots, white reads magenta, uncertain points orange).
+  (the grid is red, black reads are green dots, white reads magenta, uncertain points orange; in the app they're red dashed rings).
   When adding a sample, write its `.txt` only after checking the read against the photo by eye.
 - KataGo changes: `tools/check-katago.ts`, and compare with `model-build/check_onnx.py` for
   encoding changes.

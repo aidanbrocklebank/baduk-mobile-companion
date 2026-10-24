@@ -44,10 +44,10 @@ caches it.
 1. Photograph the board from roughly above, with the whole grid in frame.
 2. Check the red grid on the photo. If it's off, drag the four corner handles onto the corner
    intersections.
-3. Below the photo is the board as read. Uncertain points have an orange dashed ring.
+3. Below the photo is the board as read. Uncertain points have a red dashed ring.
    - **Fix stones**: tap a point to cycle empty → black → white.
    - **Mark dead**: tap a group to toggle it dead. KataGo's suggestions are pre-filled, and dead
-     stones appear faded.
+     stones appear faded. **Reset to KataGo** discards your dead-stone changes.
 4. The score is area scoring (stones + surrounded empty points) plus the komi you set.
 
 ## Testing against sample photos

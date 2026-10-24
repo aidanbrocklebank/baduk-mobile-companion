@@ -32,7 +32,7 @@ The classical pipeline read all 5 samples perfectly.
    working image. Features are the median V and median S. k-means with 3 clusters, seeded at
    darkest / median-L-max-S / max(L−S). Sanity checks demote the black or white cluster if it
    isn't clearly darker or less saturated than the board, which covers boards with no stones of
-   one colour. Confidence = (d2 − d1) / d2. Below 0.25 the point gets an orange ring in the UI.
+   one colour. Confidence = (d2 − d1) / d2. Below 0.25 the point gets a red dashed ring in the UI.
 
 Stone height and perspective: the visible stone top sits a little "up" the image from its
 intersection. Sampling at the intersection itself was fine on all samples, even the very
