@@ -1,0 +1,26 @@
+{
+  "name": "go-photo-scorer",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "check": "tsc",
+    "preview": "vite preview",
+    "samples": "tsx tools/run-samples.ts"
+  },
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "jpeg-js": "^0.4.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5"
+  },
+  "dependencies": {
+    "lucide": "^1.61.0",
+    "onnxruntime-web": "^1.30.0"
+  }
+}

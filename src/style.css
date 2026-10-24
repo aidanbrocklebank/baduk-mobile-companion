@@ -1,0 +1,246 @@
+:root {
+  --bg: #f4efe6; /* page background: warm off-white */
+  --card: #fffdf8; /* card surface, a step lighter than --bg */
+  --ink: #2b2118; /* main text: dark brown, also the top bar */
+  --muted: #7a6a58; /* secondary text: --ink faded halfway to --bg */
+  --line: #e2d8c8; /* card borders: between --bg and --muted */
+  --accent: #b5562c; /* buttons and selection: terracotta, contrasts with the wood */
+  --accent-ink: #ffffff; /* text on --accent */
+  --wood: #e3b268; /* diagram board: matches a typical kaya/spruce board */
+  --grid: #3a2a17; /* diagram grid lines: near --ink */
+  --stone-black: #1d1d1d; /* black stones */
+  --stone-white: #fafafa; /* white stones, a touch off pure white */
+  --stone-edge: #555555; /* outline that keeps white stones visible on --wood */
+  --warn: #e07b00; /* uncertain photo reads: orange, distinct from --accent */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 26rem) {
+  .topbar .btn span {
+    display: none;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 2rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.card {
+  background: var(--card);
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.card p {
+  margin: 0.25rem 0;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.icon-only {
+  padding: 0.45rem;
+}
+
+.btn svg,
+.seg svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+#photo {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  touch-action: none;
+  border-radius: 0.5rem;
+}
+
+.hint,
+.status {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  border: 0;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.seg[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+#diagram {
+  display: block;
+  width: 100%;
+  touch-action: manipulation;
+  border-radius: 0.5rem;
+}
+
+.d-board {
+  fill: var(--wood);
+}
+
+.d-line {
+  stroke: var(--grid);
+  stroke-width: 1.2;
+}
+
+.d-star {
+  fill: var(--grid);
+}
+
+.d-black {
+  fill: var(--stone-black);
+}
+
+.d-white {
+  fill: var(--stone-white);
+  stroke: var(--stone-edge);
+  stroke-width: 1;
+}
+
+.d-dead {
+  opacity: 0.35;
+}
+
+.d-terr-b {
+  fill: var(--stone-black);
+}
+
+.d-terr-w {
+  fill: var(--stone-white);
+  stroke: var(--stone-edge);
+  stroke-width: 1;
+}
+
+.d-uncertain {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+}
+
+.score {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.score th {
+  text-align: left;
+  font-weight: 600;
+  width: 4.5rem;
+}
+
+.score td,
+.score th {
+  padding: 0.2rem 0;
+}
+
+.result {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.settings {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.settings input,
+.settings select {
+  font: inherit;
+  width: 5rem;
+  margin-left: 0.35rem;
+  padding: 0.2rem 0.35rem;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

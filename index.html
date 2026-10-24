@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2b2118" />
+    <title>Go Photo Scorer</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Go Photo Scorer</h1>
+      <div class="actions">
+        <label class="btn primary">
+          <i data-lucide="camera"></i><span>Photo</span>
+          <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
+        </label>
+        <label class="btn">
+          <i data-lucide="image-up"></i><span>Gallery</span>
+          <input id="file-input" type="file" accept="image/*" hidden />
+        </label>
+      </div>
+    </header>
+
+    <main>
+      <section id="intro" class="card">
+        <p>Take a photo of a finished game from roughly above the board, with the whole grid in frame.</p>
+        <p>The app reads the stones, asks KataGo which groups are dead, and counts the result with Chinese (area) scoring.</p>
+      </section>
+
+      <section id="photo-section" class="card" hidden>
+        <canvas id="photo"></canvas>
+        <p class="hint">If the red grid is off, drag the corner handles onto the four corner intersections.</p>
+      </section>
+
+      <section id="board-section" class="card" hidden>
+        <div class="toolbar">
+          <div class="segmented" role="radiogroup" aria-label="Tap mode">
+            <button id="mode-stones" class="seg" role="radio" aria-checked="true"><i data-lucide="pencil"></i><span>Fix stones</span></button>
+            <button id="mode-dead" class="seg" role="radio" aria-checked="false"><i data-lucide="skull"></i><span>Mark dead</span></button>
+          </div>
+          <button id="reanalyse" class="btn icon-only" title="Re-run KataGo dead-stone suggestions"><i data-lucide="refresh-cw"></i></button>
+        </div>
+        <svg id="diagram" role="img" aria-label="Board"></svg>
+        <p id="status" class="status"></p>
+      </section>
+
+      <section id="score-section" class="card" hidden>
+        <table class="score">
+          <tbody>
+            <tr><th>Black</th><td id="score-black"></td></tr>
+            <tr><th>White</th><td id="score-white"></td></tr>
+          </tbody>
+        </table>
+        <p id="result" class="result"></p>
+      </section>
+
+      <section class="card settings">
+        <label>Komi <input id="komi" type="number" step="0.5" value="7.5" inputmode="decimal" /></label>
+        <label>Board
+          <select id="size">
+            <option value="9">9×9</option>
+            <option value="13">13×13</option>
+            <option value="19">19×19</option>
+          </select>
+        </label>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

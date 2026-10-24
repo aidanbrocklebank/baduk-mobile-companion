@@ -1,0 +1,338 @@
+import "./style.css";
+import { Camera, ImageUp, Pencil, RefreshCw, Skull, createIcons } from "lucide";
+import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
+import { pointFromEvent, renderDiagram } from "./diagram";
+import { applyH, type Pt } from "./geometry";
+import { estimateOwnership, loadModel, suggestDead } from "./katago";
+import { classify, detectGrid, gridCorners, gridFromCorners, type GridFit, type RGBAImage } from "./vision";
+
+const MODEL_URL = "models/katago.onnx";
+const MAX_PHOTO_SIDE = 1600;
+const UNCERTAIN_BELOW = 0.25;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const photoCanvas = $<HTMLCanvasElement>("photo");
+const diagram = document.getElementById("diagram") as unknown as SVGSVGElement;
+const komiInput = $<HTMLInputElement>("komi");
+const sizeSelect = $<HTMLSelectElement>("size");
+const statusEl = $<HTMLParagraphElement>("status");
+
+// ---------------------------------------------------------------------------------------------
+// State
+
+let photo: { bitmap: HTMLCanvasElement; img: RGBAImage } | null = null;
+let grid: GridFit | null = null;
+let corners: Pt[] = [];
+let board: Board | null = null;
+let uncertain: boolean[] = [];
+let dead: boolean[] = [];
+let mode: "stones" | "dead" = "stones";
+let analysisSeq = 0;
+let analysing = false;
+
+function komi(): number {
+  const v = parseFloat(komiInput.value);
+  return Number.isFinite(v) ? v : 0;
+}
+
+try {
+  const saved = localStorage.getItem("komi");
+  if (saved) komiInput.value = saved;
+} catch {
+  // storage unavailable: keep the default
+}
+
+// ---------------------------------------------------------------------------------------------
+// Photo loading and grid fitting
+
+async function loadPhoto(file: File) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  photo = { bitmap: c, img: ctx.getImageData(0, 0, c.width, c.height) };
+
+  setStatus("Reading the board…");
+  await nextFrame();
+  const det = detectGrid(photo.img);
+  if (det) {
+    grid = det.grid;
+  } else {
+    // Fall back to a centred grid the user can drag into place.
+    const n = parseInt(sizeSelect.value, 10);
+    const m = Math.min(c.width, c.height) * 0.15;
+    grid = gridFromCorners(n, [
+      { x: m, y: m }, { x: c.width - m, y: m }, { x: c.width - m, y: c.height - m }, { x: m, y: c.height - m },
+    ]);
+  }
+  sizeSelect.value = String(grid.size);
+  corners = gridCorners(grid);
+  for (const id of ["photo-section", "board-section", "score-section"]) $(id).hidden = false;
+  $("intro").hidden = true;
+  readStones();
+  if (!det) setStatus("Couldn't find the board automatically. Drag the corners onto the grid.");
+}
+
+function readStones() {
+  if (!photo || !grid) return;
+  const cls = classify(photo.img, grid);
+  board = { size: grid.size, stones: cls.stones };
+  uncertain = cls.confidence.map((c) => c < UNCERTAIN_BELOW);
+  dead = new Array<boolean>(cls.stones.length).fill(false);
+  drawPhoto();
+  refresh();
+  analyse();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Photo canvas with draggable grid corners
+
+function handleRadius() {
+  return Math.max(photoCanvas.width, photoCanvas.height) * 0.018;
+}
+
+function drawPhoto() {
+  if (!photo || !grid) return;
+  photoCanvas.width = photo.bitmap.width;
+  photoCanvas.height = photo.bitmap.height;
+  const ctx = photoCanvas.getContext("2d")!;
+  ctx.drawImage(photo.bitmap, 0, 0);
+  const n = grid.size;
+  const lw = Math.max(1.5, photoCanvas.width / 500);
+  ctx.strokeStyle = "rgba(230, 30, 30, 0.85)";
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    for (const [a, b] of [[{ x: i, y: 0 }, { x: i, y: n - 1 }], [{ x: 0, y: i }, { x: n - 1, y: i }]]) {
+      const p = applyH(grid.H, a), q = applyH(grid.H, b);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(q.x, q.y);
+    }
+  }
+  ctx.stroke();
+  // What was read at each point, as small dots, so misalignment is easy to spot.
+  if (board) {
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const s = board.stones[y * n + x];
+        if (s === EMPTY) continue;
+        const p = applyH(grid.H, { x, y });
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, lw * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = s === BLACK ? "#16c60c" : "#e81ce8";
+        ctx.fill();
+      }
+    }
+  }
+  for (const c of corners) {
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, handleRadius(), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.fill();
+    ctx.lineWidth = lw * 1.5;
+    ctx.strokeStyle = "#e61e1e";
+    ctx.stroke();
+  }
+}
+
+function canvasPoint(ev: PointerEvent): Pt {
+  const r = photoCanvas.getBoundingClientRect();
+  // object-fit: contain may letterbox the bitmap inside the element.
+  const s = Math.min(r.width / photoCanvas.width, r.height / photoCanvas.height);
+  const ox = (r.width - photoCanvas.width * s) / 2, oy = (r.height - photoCanvas.height * s) / 2;
+  return { x: (ev.clientX - r.left - ox) / s, y: (ev.clientY - r.top - oy) / s };
+}
+
+let dragging = -1;
+photoCanvas.addEventListener("pointerdown", (ev) => {
+  if (!grid) return;
+  const p = canvasPoint(ev);
+  let best = -1, bestD = handleRadius() * 3;
+  corners.forEach((c, k) => {
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+    }
+  });
+  if (best >= 0) {
+    dragging = best;
+    try {
+      photoCanvas.setPointerCapture(ev.pointerId);
+    } catch {
+      // synthetic or already-released pointer: dragging still works without capture
+    }
+  }
+});
+photoCanvas.addEventListener("pointermove", (ev) => {
+  if (dragging < 0 || !grid) return;
+  corners[dragging] = canvasPoint(ev);
+  grid = gridFromCorners(grid.size, corners);
+  drawPhoto();
+});
+const endDrag = () => {
+  if (dragging < 0) return;
+  dragging = -1;
+  readStones();
+};
+photoCanvas.addEventListener("pointerup", endDrag);
+photoCanvas.addEventListener("pointercancel", endDrag);
+
+// ---------------------------------------------------------------------------------------------
+// Diagram editing
+
+diagram.addEventListener("click", (ev) => {
+  if (!board) return;
+  const i = pointFromEvent(diagram, board.size, ev);
+  if (i < 0) return;
+  if (mode === "stones") {
+    const next: Record<Stone, Stone> = { [EMPTY]: BLACK, [BLACK]: WHITE, [WHITE]: EMPTY };
+    board.stones[i] = next[board.stones[i]];
+    uncertain[i] = false;
+    dead = new Array<boolean>(board.stones.length).fill(false);
+    drawPhoto();
+    refresh();
+    analyse();
+  } else {
+    const g = groupAt(board, i);
+    if (!g) return;
+    const value = !dead[i];
+    for (const p of g.points) dead[p] = value;
+    refresh();
+  }
+});
+
+function setMode(m: typeof mode) {
+  mode = m;
+  $("mode-stones").setAttribute("aria-checked", String(m === "stones"));
+  $("mode-dead").setAttribute("aria-checked", String(m === "dead"));
+}
+$("mode-stones").addEventListener("click", () => setMode("stones"));
+$("mode-dead").addEventListener("click", () => setMode("dead"));
+$("reanalyse").addEventListener("click", () => analyse());
+
+// ---------------------------------------------------------------------------------------------
+// KataGo dead-stone suggestions
+
+async function fetchModel(url: string): Promise<Uint8Array> {
+  let cache: Cache | null = null;
+  try {
+    cache = await caches.open("katago-models-v1");
+    const hit = await cache.match(url);
+    if (hit) return new Uint8Array(await hit.arrayBuffer());
+  } catch {
+    cache = null; // Cache API needs a secure context; plain-http LAN testing falls back to HTTP caching
+  }
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`model download failed (${res.status})`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    if (total) setStatus(`Downloading KataGo model… ${Math.round((got / total) * 100)}%`);
+  }
+  const buf = new Uint8Array(got);
+  let off = 0;
+  for (const c of chunks) {
+    buf.set(c, off);
+    off += c.length;
+  }
+  try {
+    await cache?.put(url, new Response(buf));
+  } catch {
+    // quota or similar: just don't cache
+  }
+  return buf;
+}
+
+let modelBytes: Promise<Uint8Array> | null = null;
+
+async function analyse() {
+  if (!board) return;
+  const seq = ++analysisSeq;
+  const snapshot: Board = { size: board.size, stones: board.stones.slice() };
+  analysing = true;
+  refresh();
+  try {
+    setStatus("Loading KataGo…");
+    modelBytes ??= fetchModel(MODEL_URL);
+    const session = await loadModel(await modelBytes);
+    if (seq !== analysisSeq) return;
+    setStatus("KataGo is looking for dead stones…");
+    const t0 = performance.now();
+    const own = await estimateOwnership(session, snapshot, komi());
+    if (seq !== analysisSeq) return;
+    dead = suggestDead(snapshot, own.ownership);
+    analysing = false;
+    const lead = own.blackLead;
+    setStatus(`KataGo suggestions shown (${Math.round(performance.now() - t0)} ms; it expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}). Switch to "Mark dead" to change them.`);
+    refresh();
+  } catch (e) {
+    if (seq !== analysisSeq) return;
+    analysing = false;
+    refresh();
+    modelBytes = null;
+    setStatus(`KataGo unavailable: ${(e as Error).message}. Mark dead stones by hand.`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rendering
+
+function setStatus(text: string) {
+  statusEl.textContent = text;
+}
+
+function refresh() {
+  if (!board) return;
+  const score = scoreArea(board, dead, komi());
+  renderDiagram(diagram, { board, dead, area: score.area, uncertain });
+  const deadCount = (c: Stone) => board!.stones.filter((s, i) => s === c && dead[i]).length;
+  const k = score.komi;
+  $("score-black").textContent = `${score.black}` + (deadCount(WHITE) ? `  (${deadCount(WHITE)} dead white removed)` : "");
+  $("score-white").textContent = `${score.white - k} + ${k} komi = ${score.white}` + (deadCount(BLACK) ? `  (${deadCount(BLACK)} dead black removed)` : "");
+  const m = score.margin;
+  $("result").textContent = (m === 0 ? "Jigo (draw)" : `${m > 0 ? "Black" : "White"} wins by ${Math.abs(m)}`) +
+    (analysing ? " (before dead stones)" : "");
+}
+
+function nextFrame() {
+  return new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wiring
+
+for (const id of ["camera-input", "file-input"]) {
+  $<HTMLInputElement>(id).addEventListener("change", (ev) => {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) loadPhoto(file).catch((e) => setStatus(`Couldn't load that photo: ${(e as Error).message}`));
+  });
+}
+
+komiInput.addEventListener("input", () => {
+  try {
+    localStorage.setItem("komi", komiInput.value);
+  } catch {
+    // ignore
+  }
+  refresh();
+});
+
+sizeSelect.addEventListener("change", () => {
+  if (!photo || !grid) return;
+  grid = gridFromCorners(parseInt(sizeSelect.value, 10), corners);
+  readStones();
+});
+
+createIcons({ icons: { Camera, ImageUp, Pencil, Skull, RefreshCw } });

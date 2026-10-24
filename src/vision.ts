@@ -1,0 +1,437 @@
+// Photo -> board: find the board, fit the grid, classify each intersection.
+//
+// Pipeline (see TECH.md for the reasoning):
+//  1. Downscale to a working image and segment wood-coloured pixels; the largest blob's
+//     convex hull gives a rough board quadrilateral.
+//  2. Rectify the quad to a square and score evenly spaced vertical/horizontal line positions
+//     with a thin-dark-line filter, choosing the board size (9/13/19) that fits best.
+//  3. Refine each grid line individually, intersect them and fit the final homography from
+//     grid coordinates to image coordinates.
+//  4. Sample a disc at each intersection and cluster (lightness, saturation) into
+//     black / white / empty.
+
+import { BLACK, EMPTY, WHITE, type Stone } from "./board";
+import { applyH, fitHomography, invert3, type Mat3, type Pt } from "./geometry";
+
+export interface RGBAImage {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray | Uint8Array;
+}
+
+export interface GridFit {
+  size: number;
+  /** Maps grid coordinates (x, y in 0..size-1) to original-image pixels. */
+  H: Mat3;
+}
+
+export const BOARD_SIZES = [9, 13, 19];
+const WORK_SIDE = 800;
+const RECT = 640;
+
+/** Grid corner intersections in image pixels: top-left, top-right, bottom-right, bottom-left. */
+export function gridCorners(g: GridFit): Pt[] {
+  const m = g.size - 1;
+  return [{ x: 0, y: 0 }, { x: m, y: 0 }, { x: m, y: m }, { x: 0, y: m }].map((p) => applyH(g.H, p));
+}
+
+export function gridFromCorners(size: number, corners: Pt[]): GridFit {
+  const m = size - 1;
+  return { size, H: fitHomography([{ x: 0, y: 0 }, { x: m, y: 0 }, { x: m, y: m }, { x: 0, y: m }], corners) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Image helpers
+
+interface Work {
+  img: RGBAImage;
+  /** original pixels per working pixel */
+  scale: number;
+}
+
+function downscale(img: RGBAImage, maxSide: number): Work {
+  const scale = Math.max(1, Math.max(img.width, img.height) / maxSide);
+  const w = Math.round(img.width / scale), h = Math.round(img.height / scale);
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor(y * scale), y1 = Math.max(y0 + 1, Math.floor((y + 1) * scale));
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor(x * scale), x1 = Math.max(x0 + 1, Math.floor((x + 1) * scale));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let yy = y0; yy < y1 && yy < img.height; yy++) {
+        for (let xx = x0; xx < x1 && xx < img.width; xx++) {
+          const i = (yy * img.width + xx) * 4;
+          r += img.data[i];
+          g += img.data[i + 1];
+          b += img.data[i + 2];
+          n++;
+        }
+      }
+      const o = (y * w + x) * 4;
+      out[o] = r / n;
+      out[o + 1] = g / n;
+      out[o + 2] = b / n;
+      out[o + 3] = 255;
+    }
+  }
+  return { img: { width: w, height: h, data: out }, scale };
+}
+
+function hsv(r: number, g: number, b: number): [number, number, number] {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  const s = mx ? (mx - mn) / mx : 0;
+  let h = 0;
+  if (mx !== mn) {
+    if (mx === r) h = ((g - b) / (mx - mn)) * 60;
+    else if (mx === g) h = (2 + (b - r) / (mx - mn)) * 60;
+    else h = (4 + (r - g) / (mx - mn)) * 60;
+  }
+  if (h < 0) h += 360;
+  return [h, s, mx / 255];
+}
+
+function grayAt(img: RGBAImage, x: number, y: number): number {
+  // bilinear
+  const x0 = Math.max(0, Math.min(img.width - 2, Math.floor(x)));
+  const y0 = Math.max(0, Math.min(img.height - 2, Math.floor(y)));
+  const fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+  const g = (xx: number, yy: number) => {
+    const i = (yy * img.width + xx) * 4;
+    return 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+  };
+  return (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 1. Rough board quad from wood colour
+
+function isWood(r: number, g: number, b: number): boolean {
+  const [h, s, v] = hsv(r, g, b);
+  return h >= 15 && h <= 55 && s >= 0.12 && s <= 0.85 && v >= 0.4;
+}
+
+function largestComponent(mask: Uint8Array, w: number, h: number): number[] {
+  const label = new Int32Array(w * h);
+  let best: number[] = [];
+  let next = 1;
+  for (let start = 0; start < w * h; start++) {
+    if (!mask[start] || label[start]) continue;
+    const comp: number[] = [start];
+    label[start] = next;
+    for (let k = 0; k < comp.length; k++) {
+      const p = comp[k], x = p % w;
+      const ns = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w];
+      for (const n of ns) {
+        if (n >= 0 && n < w * h && mask[n] && !label[n]) {
+          label[n] = next;
+          comp.push(n);
+        }
+      }
+    }
+    if (comp.length > best.length) best = comp;
+    next++;
+  }
+  return best;
+}
+
+function convexHull(pts: Pt[]): Pt[] {
+  const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: Pt[] = [], upper: Pt[] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  for (const q of p.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+/** Rough board outline in working-image pixels: TL, TR, BR, BL. */
+function boardQuad(img: RGBAImage): Pt[] | null {
+  const { width: w, height: h, data } = img;
+  const mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) mask[i] = isWood(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) ? 1 : 0;
+  const comp = largestComponent(mask, w, h);
+  if (comp.length < w * h * 0.05) return null;
+  // Row extremes are enough to define the hull.
+  const minX = new Int32Array(h).fill(w), maxX = new Int32Array(h).fill(-1);
+  for (const p of comp) {
+    const x = p % w, y = (p - x) / w;
+    if (x < minX[y]) minX[y] = x;
+    if (x > maxX[y]) maxX[y] = x;
+  }
+  const pts: Pt[] = [];
+  for (let y = 0; y < h; y++) if (maxX[y] >= 0) pts.push({ x: minX[y], y }, { x: maxX[y], y });
+  const hull = convexHull(pts);
+  const pick = (f: (p: Pt) => number) => hull.reduce((a, b) => (f(b) > f(a) ? b : a));
+  return [pick((p) => -p.x - p.y), pick((p) => p.x - p.y), pick((p) => p.x + p.y), pick((p) => p.y - p.x)];
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2. Grid lines in the rectified board
+
+/** Rectified grayscale board: RECT x RECT, plus the homography rect -> working image. */
+function rectify(img: RGBAImage, quad: Pt[]): { gray: Float32Array; H: Mat3 } {
+  const H = fitHomography([{ x: 0, y: 0 }, { x: RECT, y: 0 }, { x: RECT, y: RECT }, { x: 0, y: RECT }], quad);
+  const gray = new Float32Array(RECT * RECT);
+  for (let v = 0; v < RECT; v++) {
+    for (let u = 0; u < RECT; u++) {
+      const p = applyH(H, { x: u + 0.5, y: v + 0.5 });
+      gray[v * RECT + u] = grayAt(img, p.x, p.y);
+    }
+  }
+  return { gray, H };
+}
+
+/**
+ * Thin dark line response: how much darker a pixel is than BOTH neighbours `d` away across
+ * the line direction. Stone edges (dark on one side only) score ~0.
+ */
+function lineResponse(gray: Float32Array, vertical: boolean, d = 3): Float32Array {
+  const out = new Float32Array(RECT * RECT);
+  for (let y = d; y < RECT - d; y++) {
+    for (let x = d; x < RECT - d; x++) {
+      const i = y * RECT + x;
+      const step = vertical ? 1 : RECT;
+      const r = Math.min(gray[i - d * step], gray[i + d * step]) - gray[i];
+      out[i] = r > 0 ? r : 0;
+    }
+  }
+  return out;
+}
+
+function profile(resp: Float32Array, vertical: boolean): Float32Array {
+  const p = new Float32Array(RECT);
+  for (let y = 0; y < RECT; y++)
+    for (let x = 0; x < RECT; x++) p[vertical ? x : y] += resp[y * RECT + x];
+  const s = new Float32Array(RECT);
+  for (let i = 1; i < RECT - 1; i++) s[i] = (p[i - 1] + 2 * p[i] + p[i + 1]) / 4;
+  return s;
+}
+
+function sampleProfile(p: Float32Array, x: number): number {
+  const i = Math.floor(x);
+  if (i < 0 || i >= RECT - 1) return 0;
+  const f = x - i;
+  return p[i] * (1 - f) + p[i + 1] * f;
+}
+
+interface AxisFit {
+  start: number;
+  spacing: number;
+  score: number;
+}
+
+/** Best evenly spaced set of n lines: strong at the lines, weak halfway between them. */
+function fitAxis(p: Float32Array, n: number): AxisFit {
+  let best: AxisFit = { start: 0, spacing: 0, score: -Infinity };
+  const mean = p.reduce((a, b) => a + b, 0) / RECT || 1;
+  for (let spacing = RECT / (n + 4); spacing <= RECT / (n - 1); spacing += 0.5) {
+    for (let start = 2; start + (n - 1) * spacing < RECT - 2; start += 1) {
+      let on = 0, off = 0;
+      for (let i = 0; i < n; i++) on += sampleProfile(p, start + i * spacing);
+      for (let i = 0; i < n - 1; i++) off += sampleProfile(p, start + (i + 0.5) * spacing);
+      const score = (on / n - off / (n - 1)) / mean;
+      if (score > best.score) best = { start, spacing, score };
+    }
+  }
+  return best;
+}
+
+/**
+ * Refines one line by trying small offsets at each end and keeping the straight segment with
+ * the strongest response. `along` spans the perpendicular grid extent.
+ */
+function refineLine(resp: Float32Array, vertical: boolean, pos: number, along: [number, number], radius: number): [number, number] {
+  let best: [number, number] = [pos, pos];
+  let bestScore = -1;
+  const [a0, a1] = along;
+  const steps = Math.ceil(a1 - a0);
+  for (let da = -radius; da <= radius; da++) {
+    for (let db = -radius; db <= radius; db++) {
+      let s = 0;
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps;
+        const c = Math.round(pos + da + (db - da) * t);
+        const a = Math.round(a0 + (a1 - a0) * t);
+        if (c < 0 || c >= RECT || a < 0 || a >= RECT) continue;
+        s += vertical ? resp[a * RECT + c] : resp[c * RECT + a];
+      }
+      if (s > bestScore) {
+        bestScore = s;
+        best = [pos + da, pos + db];
+      }
+    }
+  }
+  return best;
+}
+
+function intersect(p1: Pt, p2: Pt, p3: Pt, p4: Pt): Pt {
+  const d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
+  const a = p1.x * p2.y - p1.y * p2.x, b = p3.x * p4.y - p3.y * p4.x;
+  return { x: (a * (p3.x - p4.x) - (p1.x - p2.x) * b) / d, y: (a * (p3.y - p4.y) - (p1.y - p2.y) * b) / d };
+}
+
+export interface Detection {
+  grid: GridFit;
+  /** Rough board outline in original pixels (debugging). */
+  quad: Pt[];
+}
+
+export function detectGrid(img: RGBAImage, sizes = BOARD_SIZES): Detection | null {
+  const work = downscale(img, WORK_SIDE);
+  const quad = boardQuad(work.img);
+  if (!quad) return null;
+  const { gray, H: rectToWork } = rectify(work.img, quad);
+  const rv = lineResponse(gray, true), rh = lineResponse(gray, false);
+  const pv = profile(rv, true), ph = profile(rh, false);
+
+  let best: { n: number; fx: AxisFit; fy: AxisFit } | null = null;
+  for (const n of sizes) {
+    const fx = fitAxis(pv, n), fy = fitAxis(ph, n);
+    if (!best || fx.score + fy.score > best.fx.score + best.fy.score) best = { n, fx, fy };
+  }
+  if (!best) return null;
+  const { n, fx, fy } = best;
+
+  const xs = Array.from({ length: n }, (_, i) => fx.start + i * fx.spacing);
+  const ys = Array.from({ length: n }, (_, i) => fy.start + i * fy.spacing);
+  const radiusX = Math.max(2, Math.round(fx.spacing * 0.2)), radiusY = Math.max(2, Math.round(fy.spacing * 0.2));
+  const vLines = xs.map((x) => refineLine(rv, true, x, [ys[0], ys[n - 1]], radiusX));
+  const hLines = ys.map((y) => refineLine(rh, false, y, [xs[0], xs[n - 1]], radiusY));
+
+  const src: Pt[] = [], dst: Pt[] = [];
+  for (let j = 0; j < n; j++) {
+    const [ha, hb] = hLines[j];
+    for (let i = 0; i < n; i++) {
+      const [va, vb] = vLines[i];
+      const p = intersect({ x: va, y: ys[0] }, { x: vb, y: ys[n - 1] }, { x: xs[0], y: ha }, { x: xs[n - 1], y: hb });
+      const w = applyH(rectToWork, p);
+      src.push({ x: i, y: j });
+      dst.push({ x: w.x * work.scale, y: w.y * work.scale });
+    }
+  }
+  // Fit, then refit without points far from the consensus (e.g. lines hidden under stones).
+  let H = fitHomography(src, dst);
+  for (let pass = 0; pass < 2; pass++) {
+    const cell = Math.hypot(...sub(applyH(H, { x: 1, y: (n - 1) / 2 }), applyH(H, { x: 0, y: (n - 1) / 2 })));
+    const weights = src.map((s, k) => {
+      const p = applyH(H, s);
+      return Math.hypot(p.x - dst[k].x, p.y - dst[k].y) < cell * 0.2 ? 1 : 0;
+    });
+    if (weights.filter((w) => w).length < 8) break;
+    H = fitHomography(src, dst, weights);
+  }
+  return { grid: { size: n, H }, quad: quad.map((p) => ({ x: p.x * work.scale, y: p.y * work.scale })) };
+}
+
+function sub(a: Pt, b: Pt): [number, number] {
+  return [a.x - b.x, a.y - b.y];
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. Stone classification
+
+export interface Classification {
+  stones: Stone[];
+  /** 0..1 per point; low means the call was close and worth highlighting. */
+  confidence: number[];
+}
+
+interface Feat {
+  l: number; // median lightness 0..255
+  s: number; // median saturation 0..255
+}
+
+function median(a: number[]): number {
+  const s = a.slice().sort((x, y) => x - y);
+  return s[s.length >> 1] ?? 0;
+}
+
+/** Features of a disc at each intersection, measured in the working image. */
+function pointFeatures(img: RGBAImage, grid: GridFit, scale: number): Feat[] {
+  const n = grid.size;
+  const feats: Feat[] = [];
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const c = applyH(grid.H, { x: i, y: j });
+      const right = applyH(grid.H, { x: i + 0.5, y: j });
+      const down = applyH(grid.H, { x: i, y: j + 0.5 });
+      // Ellipse axes: ~0.3 of a cell in each grid direction.
+      const ax = sub(right, c).map((v) => (v * 0.6) / scale);
+      const ay = sub(down, c).map((v) => (v * 0.6) / scale);
+      const cx = c.x / scale, cy = c.y / scale;
+      const ls: number[] = [], ss: number[] = [];
+      const K = 7;
+      for (let u = -K; u <= K; u++) {
+        for (let v = -K; v <= K; v++) {
+          if (u * u + v * v > K * K) continue;
+          const x = Math.round(cx + (ax[0] * u + ay[0] * v) / K);
+          const y = Math.round(cy + (ax[1] * u + ay[1] * v) / K);
+          if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
+          const k = (y * img.width + x) * 4;
+          const [, s, val] = hsv(img.data[k], img.data[k + 1], img.data[k + 2]);
+          ls.push(val * 255);
+          ss.push(s * 255);
+        }
+      }
+      feats.push({ l: median(ls), s: median(ss) });
+    }
+  }
+  return feats;
+}
+
+export function classify(img: RGBAImage, grid: GridFit): Classification {
+  const work = downscale(img, WORK_SIDE);
+  const feats = pointFeatures(work.img, grid, work.scale);
+
+  // k-means into black / empty / white, seeded from the extremes.
+  const byL = feats.slice().sort((a, b) => a.l - b.l);
+  const centres: Feat[] = [
+    byL[0],
+    { l: median(feats.map((f) => f.l)), s: Math.max(...feats.map((f) => f.s)) },
+    feats.reduce((a, b) => (b.l - b.s > a.l - a.s ? b : a)),
+  ].map((f) => ({ ...f }));
+  const dist = (f: Feat, c: Feat) => Math.hypot(f.l - c.l, (f.s - c.s) * 1.5);
+  let assign = new Array<number>(feats.length).fill(1);
+  for (let iter = 0; iter < 20; iter++) {
+    assign = feats.map((f) => {
+      let k = 0;
+      for (let c = 1; c < 3; c++) if (dist(f, centres[c]) < dist(f, centres[k])) k = c;
+      return k;
+    });
+    for (let c = 0; c < 3; c++) {
+      const members = feats.filter((_, i) => assign[i] === c);
+      if (members.length) centres[c] = { l: median(members.map((f) => f.l)), s: median(members.map((f) => f.s)) };
+    }
+  }
+
+  // Sanity: a "black" cluster must be clearly darker than the board, a "white" cluster clearly
+  // less saturated (handles boards with no stones of one colour).
+  const board = centres[1];
+  const blackOk = centres[0].l < board.l - 60;
+  const whiteOk = centres[2].s < board.s - 20 && centres[2].l > centres[0].l + 60;
+
+  const stones: Stone[] = [];
+  const confidence: number[] = [];
+  feats.forEach((f, i) => {
+    let k = assign[i];
+    if ((k === 0 && !blackOk) || (k === 2 && !whiteOk)) k = 1;
+    stones.push(k === 0 ? BLACK : k === 2 ? WHITE : EMPTY);
+    const ds = centres.map((c) => dist(f, c)).sort((a, b) => a - b);
+    confidence.push(Math.min(1, (ds[1] - ds[0]) / (ds[1] + 1e-6)));
+  });
+  return { stones, confidence };
+}
+
+/** Inverse mapping helper for the UI: image pixel -> nearest grid point index, or -1. */
+export function pointAt(grid: GridFit, p: Pt): number {
+  const g = applyH(invert3(grid.H), p);
+  const x = Math.round(g.x), y = Math.round(g.y);
+  if (x < 0 || y < 0 || x >= grid.size || y >= grid.size) return -1;
+  if (Math.hypot(g.x - x, g.y - y) > 0.6) return -1;
+  return y * grid.size + x;
+}
