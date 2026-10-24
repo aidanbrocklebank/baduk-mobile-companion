@@ -1,0 +1,83 @@
+# Technical notes
+
+## Pipeline overview
+
+photo → `detectGrid` (board quad → rectify → grid lines → homography) → `classify` (per-point
+features → k-means) → editable `Board` → KataGo ownership → `suggestDead` → `scoreArea`.
+
+## Vision (`src/vision.ts`)
+
+**Why classical CV rather than a vision LLM or a detector:** the grid is a very strong prior,
+and exact placement matters (one wrong stone changes the score). Multimodal LLMs drift by a
+row or column on full boards. An object detector would need training data we don't have yet.
+The classical pipeline read all 5 samples perfectly.
+
+1. **Working image:** downscale to 800 px on the long side (box filter).
+2. **Board quad:** HSV wood mask (hue 15–55°, sat 0.12–0.85, val ≥ 0.4). Measured values: yellow
+   boards have s≈0.45–0.55, the birch board s≈0.17–0.25, and stones and tables s < 0.1. The largest
+   connected component, then the convex hull of each row's extremes, then the 4 corners as
+   extremes of ±x±y. This assumes the board is roughly upright in the frame. Stones overhanging
+   the edge and the board's side face make the quad slightly wrong, and step 4 absorbs that.
+3. **Rectify** the quad to 640×640 grayscale. **Thin-dark-line filter:**
+   `min(I(x−3), I(x+3)) − I(x)`, clamped ≥ 0. Because it needs both sides brighter, stone edges
+   score ≈0 and only thin lines respond. Column and row sums give profiles.
+4. **Axis fit:** for N in {9, 13, 19}, search start and spacing to maximise
+   mean(profile at the lines) − mean(profile at the midpoints). The midpoint penalty stops a
+   19×19 board being fitted as 9 lines at double spacing. Pick the N with the best combined x+y score.
+5. **Per-line refinement:** each line's two endpoints move ±0.2 spacing to maximise the response
+   along the segment. Intersect the lines, map back to the image, and least-squares fit the
+   homography (grid coords → image). Refit twice, dropping points more than 0.2 cell from the
+   consensus.
+6. **Classification:** an ellipse of radius 0.3 cell around each intersection, sampled in the
+   working image. Features are the median V and median S. k-means with 3 clusters, seeded at
+   darkest / median-L-max-S / max(L−S). Sanity checks demote the black or white cluster if it
+   isn't clearly darker or less saturated than the board, which covers boards with no stones of
+   one colour. Confidence = (d2 − d1) / d2. Below 0.25 the point gets an orange ring in the UI.
+
+Stone height and perspective: the visible stone top sits a little "up" the image from its
+intersection. Sampling at the intersection itself was fine on all samples, even the very
+oblique one, so there's no offset correction yet.
+
+## KataGo (`src/katago.ts`, `model-build/`)
+
+- **Network:** `kata1-b18c384nbt-s9996604416-d4316597426`, the SWA weights from the checkpoint
+  zip. The export wraps `Model.postprocess_output` and returns `ownership` (tanh, [N, H, W]),
+  `value` (softmax) and `lead`. H and W are dynamic, so one model serves every board size.
+  It uses opset 17 and the legacy (non-dynamo) exporter.
+- **fp16 conversion** (`onnxconverter_common`): the default settings give a model that won't
+  load (a Cast type mismatch in the gpool layers). Blocking `Cast` ran for 10+ minutes without
+  finishing. It's still open (see TODO).
+- **Input encoding:** we fill bin planes 0 (on board), 1 and 2 (own and opponent stones), and
+  3–5 (1/2/3 liberties). Globals are 5 (selfKomi/20) and 18 (komi parity wave, area scoring).
+  We leave move history, ko, ladders (14–17) and pass-alive area (18–19) at zero. On sample 1,
+  `check_onnx.py` showed identical ownership with and without ladder/area planes, and the TS
+  output matched Python exactly.
+- **Inference:** a batch of both players to move × symmetries [0, 3, 4, 7] (2 on 19×19).
+  Ownership is sign-flipped for White and un-symmetrised, then averaged. About 0.8–2 s in Node
+  and about 3 s in desktop Firefox (single-threaded wasm, proxy worker).
+- **Dead stones:** per connected chain, mean ownership × colour sign < −0.4 means dead. Seki
+  stones sit near 0 and stay alive. Unsettled (mid-game) groups also stay alive, which is
+  deliberate: the user marks those by hand.
+
+## Scoring (`src/board.ts`)
+
+Chinese area scoring removes dead stones, then flood-fills the empty regions. A region bordered
+only by black counts for black, only by white for white, and both for neither. Seki falls out
+naturally: shared liberties are neutral and seki eyes count. Handicap compensation isn't
+implemented yet.
+
+## UI (`src/main.ts`)
+
+- Photos are downscaled to 1600 px before processing.
+- The model is fetched with progress and stored in the Cache API when it's available
+  (`katago-models-v1`).
+- An analysis sequence number drops stale KataGo results. Editing stones resets the dead marks
+  until the new suggestions arrive, and the result shows "(before dead stones)" in the meantime.
+- On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
+  pointer-up.
+
+## Prior art
+
+- kaya-go on Hugging Face: ONNX KataGo models (b28 only, very large) and "moku" RT-DETR Go board
+  detectors (AGPL, not used).
+- KifuCam (open-source Android) and various commercial scan features.
