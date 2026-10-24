@@ -313,6 +313,10 @@ main {
   animation: spin 1s linear infinite;
 }
 
+.spin-once svg {
+  animation: spin 0.6s ease-out;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

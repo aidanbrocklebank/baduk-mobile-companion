@@ -254,8 +254,14 @@ $("refresh").addEventListener("click", () => {
   deadTouched = false;
   if (suggestion && suggestion.key === stonesKey(board)) dead = suggestion.dead.slice();
   else analyse(); // its result will apply when it arrives
+  // Usually instant, so give the press visible feedback: one turn of the icon.
+  const icon = $("refresh-icon");
+  icon.classList.remove("spin-once");
+  void icon.offsetWidth; // restart the animation on repeated taps
+  icon.classList.add("spin-once");
   refresh();
 });
+$("refresh-icon").addEventListener("animationend", () => $("refresh-icon").classList.remove("spin-once"));
 $("clear").addEventListener("click", clearBoard);
 for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
   b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as Stage));
