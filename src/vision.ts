@@ -214,15 +214,50 @@ function gridLines(peaks: HoughLine[]): HoughLine[] {
       if (l.votes > last.votes) dedup[dedup.length - 1] = l;
     } else dedup.push(l);
   }
-  // Trim stragglers at either end (a text line, a table edge) beyond an outsized gap.
-  for (;;) {
-    if (dedup.length < 4) return [];
-    const gaps = dedup.slice(1).map((l, i) => l.a - dedup[i].a);
-    const med = gaps.slice().sort((x, y) => x - y)[gaps.length >> 1];
-    if (gaps[0] > 1.8 * med) dedup.shift();
-    else if (gaps[gaps.length - 1] > 1.8 * med) dedup.pop();
-    else return dedup;
+  return evenRun(dedup);
+}
+
+/**
+ * The longest run of evenly spaced lines: the grid. Drops stray lines around it (browser bars
+ * on a screen, a table edge) and between its lines (stone edges). Spacing may drift
+ * gradually with perspective, and a line may be missing (hidden under stones), at a cost.
+ */
+function evenRun(lines: HoughLine[]): HoughLine[] {
+  let best: HoughLine[] = [];
+  let bestScore = 0, bestVotes = 0;
+  for (let i = 0; i < lines.length; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      let s = lines[j].a - lines[i].a;
+      if (s < 8) continue;
+      const run = [lines[i], lines[j]];
+      let misses = 0, gapsMissed = 0, expected = lines[j].a + s;
+      for (let k = j + 1; k < lines.length && gapsMissed <= 1; ) {
+        const l = lines[k];
+        if (l.a < expected - 0.2 * s) {
+          k++; // a stray line between grid lines
+        } else if (l.a <= expected + 0.2 * s) {
+          const prev = run[run.length - 1];
+          s = (l.a - prev.a) / (gapsMissed + 1);
+          run.push(l);
+          gapsMissed = 0;
+          expected = l.a + s;
+          k++;
+        } else {
+          misses++;
+          gapsMissed++;
+          expected += s;
+        }
+      }
+      const score = run.length - misses;
+      const votes = run.reduce((t, l) => t + l.votes, 0);
+      if (score > bestScore || (score === bestScore && votes > bestVotes)) {
+        best = run;
+        bestScore = score;
+        bestVotes = votes;
+      }
+    }
   }
+  return best.length >= 4 ? best : [];
 }
 
 /** Rough grid outline in working-image pixels (TL, TR, BR, BL), from line detection. */
@@ -374,11 +409,17 @@ interface AxisFit {
   score: number;
 }
 
-/** Best evenly spaced set of n lines: strong at the lines, weak halfway between them. */
-function fitAxis(p: Float32Array, n: number): AxisFit {
+/**
+ * Best evenly spaced set of n lines: strong at the lines, weak halfway between them.
+ * `pickingSize`: other sizes are being tried too, so penalise lines continuing beyond the fit.
+ * When the size is given there's no need, and coordinate labels one spacing out (as on a
+ * screen) would push the fit off the grid; the outline may then be looser, so allow a wider
+ * range of spacings.
+ */
+function fitAxis(p: Float32Array, n: number, pickingSize = true): AxisFit {
   let best: AxisFit = { start: 0, spacing: 0, score: -Infinity };
   const mean = p.reduce((a, b) => a + b, 0) / RECT || 1;
-  for (let spacing = RECT / (n + 4); spacing <= RECT / (n - 1); spacing += 0.5) {
+  for (let spacing = RECT / (n + (pickingSize ? 4 : 8)); spacing <= RECT / (n - 1); spacing += 0.5) {
     for (let start = 2; start + (n - 1) * spacing < RECT - 2; start += 1) {
       let on = 0, off = 0;
       for (let i = 0; i < n; i++) on += sampleProfile(p, start + i * spacing);
@@ -386,7 +427,7 @@ function fitAxis(p: Float32Array, n: number): AxisFit {
       // Lines continuing beyond the fit mean it's a subset of a bigger grid (e.g. 9 of a
       // 13x13 board's lines, which otherwise scores as well per line as the full 13).
       let beyond = 0;
-      for (const pos of [start - spacing, start + n * spacing]) beyond += sampleProfile(p, pos);
+      if (pickingSize) for (const pos of [start - spacing, start + n * spacing]) beyond += sampleProfile(p, pos);
       const score = (on / n - off / (n - 1) - beyond / 2) / mean;
       if (score > best.score) best = { start, spacing, score };
     }
@@ -506,7 +547,7 @@ function fitInQuad(work: Work, quad: Pt[], sizes: number[]): { det: Detection; c
 
   let best: { n: number; fx: AxisFit; fy: AxisFit } | null = null;
   for (const n of sizes) {
-    const fx = fitAxis(pv, n), fy = fitAxis(ph, n);
+    const fx = fitAxis(pv, n, sizes.length > 1), fy = fitAxis(ph, n, sizes.length > 1);
     if (!best || fx.score + fy.score > best.fx.score + best.fy.score) best = { n, fx, fy };
   }
   if (!best) return null;
