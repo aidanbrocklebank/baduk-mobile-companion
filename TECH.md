@@ -71,8 +71,12 @@ implemented yet.
 - Photos are downscaled to 1600 px before processing.
 - The model is fetched with progress and stored in the Cache API when it's available
   (`katago-models-v1`).
-- An analysis sequence number drops stale KataGo results. Editing stones resets the dead marks
-  until the new suggestions arrive, and the result shows "(before dead stones)" in the meantime.
+- Three stages (`stage` in main.ts): 1 fix stones (photo + board, uncertain rings), 2 confirm
+  dead (KataGo marks, tap groups, Reset), 3 score (territory squares + score card). You can't
+  skip ahead in the stepper. KataGo starts as soon as the stones are read, so step 2 is usually
+  ready. Until it finishes, Confirm/Reset and group taps are disabled.
+- An analysis sequence number drops stale KataGo results. Any stone edit (or corner drag)
+  clears the dead marks and re-runs KataGo.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
   pointer-up.
 

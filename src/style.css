@@ -97,12 +97,7 @@ main {
   color: var(--accent-ink);
 }
 
-.btn.icon-only {
-  padding: 0.45rem;
-}
-
-.btn svg,
-.seg svg {
+.btn svg {
   width: 1.15rem;
   height: 1.15rem;
 }
@@ -122,37 +117,54 @@ main {
   font-size: 0.875rem;
 }
 
-.toolbar {
+.steps {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.5rem;
-}
-
-.segmented {
-  display: inline-flex;
-  border: 0.0625rem solid var(--line);
-  border-radius: 0.5rem;
-  overflow: hidden;
-}
-
-.seg {
-  display: inline-flex;
-  align-items: center;
   gap: 0.35rem;
-  padding: 0.45rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  flex: 1;
+}
+
+.steps button {
+  width: 100%;
+  padding: 0.45rem 0.25rem;
   border: 0;
-  background: var(--card);
-  color: var(--ink);
+  border-bottom: 0.2rem solid var(--line);
+  background: none;
+  color: var(--muted);
   font: inherit;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
-.seg[aria-checked="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
+.steps button[aria-current="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.nav {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.nav #next {
+  margin-left: auto;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 #diagram {
@@ -231,6 +243,7 @@ main {
   display: flex;
   gap: 1.25rem;
   flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
 }
 
 .settings input,

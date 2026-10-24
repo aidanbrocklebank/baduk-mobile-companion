@@ -1,5 +1,5 @@
 import "./style.css";
-import { Camera, ImageUp, Pencil, RotateCcw, Skull, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, ImageUp, RotateCcw, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { applyH, type Pt } from "./geometry";
@@ -26,9 +26,11 @@ let corners: Pt[] = [];
 let board: Board | null = null;
 let uncertain: boolean[] = [];
 let dead: boolean[] = [];
-let mode: "stones" | "dead" = "stones";
+/** 1: fix stones, 2: confirm dead stones, 3: score. */
+let stage: 1 | 2 | 3 = 1;
 let analysisSeq = 0;
 let analysing = false;
+let katagoStatus = "";
 
 function komi(): number {
   const v = parseFloat(komiInput.value);
@@ -70,8 +72,8 @@ async function loadPhoto(file: File) {
   }
   sizeSelect.value = String(grid.size);
   corners = gridCorners(grid);
-  for (const id of ["photo-section", "board-section", "score-section"]) $(id).hidden = false;
   $("intro").hidden = true;
+  stage = 1;
   readStones();
   if (!det) setStatus("Couldn't find the board automatically. Drag the corners onto the grid.");
 }
@@ -188,7 +190,7 @@ diagram.addEventListener("click", (ev) => {
   if (!board) return;
   const i = pointFromEvent(diagram, board.size, ev);
   if (i < 0) return;
-  if (mode === "stones") {
+  if (stage === 1) {
     const next: Record<Stone, Stone> = { [EMPTY]: BLACK, [BLACK]: WHITE, [WHITE]: EMPTY };
     board.stones[i] = next[board.stones[i]];
     uncertain[i] = false;
@@ -196,7 +198,7 @@ diagram.addEventListener("click", (ev) => {
     drawPhoto();
     refresh();
     analyse();
-  } else {
+  } else if (stage === 2 && !analysing) {
     const g = groupAt(board, i);
     if (!g) return;
     const value = !dead[i];
@@ -205,16 +207,17 @@ diagram.addEventListener("click", (ev) => {
   }
 });
 
-function setMode(m: typeof mode) {
-  mode = m;
-  $("mode-stones").setAttribute("aria-checked", String(m === "stones"));
-  $("mode-dead").setAttribute("aria-checked", String(m === "dead"));
-  // Resetting only makes sense for dead marks; stone edits re-run KataGo automatically.
-  $("reanalyse").hidden = m !== "dead";
+function goTo(s: typeof stage) {
+  stage = s;
+  refresh();
+  window.scrollTo({ top: 0 });
 }
-$("mode-stones").addEventListener("click", () => setMode("stones"));
-$("mode-dead").addEventListener("click", () => setMode("dead"));
-$("reanalyse").addEventListener("click", () => analyse());
+$("back").addEventListener("click", () => stage > 1 && goTo((stage - 1) as typeof stage));
+$("next").addEventListener("click", () => stage < 3 && goTo((stage + 1) as typeof stage));
+$("reset").addEventListener("click", () => analyse());
+for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
+  b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as typeof stage));
+}
 
 // ---------------------------------------------------------------------------------------------
 // KataGo dead-stone suggestions
@@ -239,7 +242,7 @@ async function fetchModel(url: string): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    if (total) setStatus(`Downloading KataGo model… ${Math.round((got / total) * 100)}%`);
+    if (total) setStatus(`Downloading KataGo model… ${Math.round((got / total) * 100)}%`, true);
   }
   const buf = new Uint8Array(got);
   let off = 0;
@@ -264,46 +267,76 @@ async function analyse() {
   analysing = true;
   refresh();
   try {
-    setStatus("Loading KataGo…");
+    setStatus("Loading KataGo…", true);
     modelBytes ??= fetchModel(MODEL_URL);
     const session = await loadModel(await modelBytes);
     if (seq !== analysisSeq) return;
-    setStatus("KataGo is looking for dead stones…");
+    setStatus("KataGo is looking for dead stones…", true);
     const t0 = performance.now();
     const own = await estimateOwnership(session, snapshot, komi());
     if (seq !== analysisSeq) return;
     dead = suggestDead(snapshot, own.ownership);
     analysing = false;
     const lead = own.blackLead;
-    setStatus(`KataGo suggestions shown (${Math.round(performance.now() - t0)} ms; it expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}). Switch to "Mark dead" to change them.`);
+    setStatus(`KataGo's suggestions are shown faded (${Math.round(performance.now() - t0)} ms). Tap a group to mark it dead or alive.`, true);
+    console.info(`KataGo expects ${lead >= 0 ? "B" : "W"}+${Math.abs(lead).toFixed(1)}`);
     refresh();
   } catch (e) {
     if (seq !== analysisSeq) return;
     analysing = false;
     refresh();
     modelBytes = null;
-    setStatus(`KataGo unavailable: ${(e as Error).message}. Mark dead stones by hand.`);
+    setStatus(`KataGo unavailable: ${(e as Error).message}. Tap groups to mark them dead by hand.`, true);
   }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Rendering
 
-function setStatus(text: string) {
-  statusEl.textContent = text;
+const HINTS = {
+  1: "Tap a point to cycle empty → black → white. Red dashed rings mark points that were hard to read.",
+  3: "Small squares show the area each side counts.",
+};
+
+/** Sets the status line; `katago` messages are kept for the dead-stone step. */
+function setStatus(text: string, katago = false) {
+  if (katago) katagoStatus = text;
+  else statusEl.textContent = text;
+  if (katago && stage === 2) statusEl.textContent = text;
 }
 
 function refresh() {
   if (!board) return;
+  for (const id of ["steps", "board-section"]) $(id).hidden = false;
+  $("photo-section").hidden = stage !== 1;
+  $("score-section").hidden = stage !== 3;
+  document.querySelectorAll<HTMLButtonElement>("#steps button").forEach((b) => {
+    const s = parseInt(b.dataset.stage!, 10);
+    b.setAttribute("aria-current", String(s === stage));
+    // Can't skip ahead past an unconfirmed step.
+    b.disabled = s > stage;
+  });
+  $("back").hidden = stage === 1;
+  $("reset").hidden = stage !== 2;
+  $("next").hidden = stage === 3;
+  ($("reset") as HTMLButtonElement).disabled = analysing;
+  ($("next") as HTMLButtonElement).disabled = stage === 2 && analysing;
+  $("next-label").textContent = stage === 1 ? "Stones look right" : "Confirm dead stones";
+  statusEl.textContent = stage === 2 ? katagoStatus : HINTS[stage];
+
   const score = scoreArea(board, dead, komi());
-  renderDiagram(diagram, { board, dead, area: score.area, uncertain });
-  const deadCount = (c: Stone) => board!.stones.filter((s, i) => s === c && dead[i]).length;
+  const noDead = new Array<boolean>(board.stones.length).fill(false);
+  renderDiagram(diagram, {
+    board,
+    dead: stage === 1 ? noDead : dead,
+    area: stage === 3 ? score.area : null,
+    uncertain: stage === 1 ? uncertain : noDead,
+  });
   const k = score.komi;
-  $("score-black").textContent = `${score.black}` + (deadCount(WHITE) ? `  (${deadCount(WHITE)} dead white removed)` : "");
-  $("score-white").textContent = `${score.white - k} + ${k} komi = ${score.white}` + (deadCount(BLACK) ? `  (${deadCount(BLACK)} dead black removed)` : "");
+  $("score-black").textContent = `${score.black}`;
+  $("score-white").textContent = `${score.white - k} + ${k} komi = ${score.white}`;
   const m = score.margin;
-  $("result").textContent = (m === 0 ? "Jigo (draw)" : `${m > 0 ? "Black" : "White"} wins by ${Math.abs(m)}`) +
-    (analysing ? " (before dead stones)" : "");
+  $("result").textContent = m === 0 ? "Jigo (draw)" : `${m > 0 ? "Black" : "White"} wins by ${Math.abs(m)}`;
 }
 
 function nextFrame() {
@@ -337,4 +370,4 @@ sizeSelect.addEventListener("change", () => {
   readStones();
 });
 
-createIcons({ icons: { Camera, ImageUp, Pencil, Skull, RotateCcw } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RotateCcw } });

@@ -41,14 +41,20 @@ caches it.
 
 ## Using it
 
-1. Photograph the board from roughly above, with the whole grid in frame.
-2. Check the red grid on the photo. If it's off, drag the four corner handles onto the corner
-   intersections.
-3. Below the photo is the board as read. Uncertain points have a red dashed ring.
-   - **Fix stones**: tap a point to cycle empty → black → white.
-   - **Mark dead**: tap a group to toggle it dead. KataGo's suggestions are pre-filled, and dead
-     stones appear faded. **Reset to KataGo** discards your dead-stone changes.
-4. The score is area scoring (stones + surrounded empty points) plus the komi you set.
+Set the komi at the top. The board size is detected, but you can override it there too. Then
+take a photo from roughly above the board, with the whole grid in frame. Scoring runs in three
+steps:
+
+1. **Stones**: check the red grid on the photo. If it's off, drag the four corner handles onto
+   the corner intersections. On the board below, tap a point to cycle empty → black → white.
+   Red dashed rings mark points that were hard to read.
+2. **Dead stones**: KataGo's suggested dead stones are shown faded. Tap a group to mark it dead
+   or alive. **Reset** goes back to KataGo's suggestions.
+3. **Score**: Chinese area scoring (stones + surrounded empty points) plus komi. Small squares
+   show the area each side counts.
+
+The score only appears once you confirm the dead stones. You can go back to any earlier step.
+Changing the stones discards the dead-stone marks and asks KataGo again.
 
 ## Testing against sample photos
 
