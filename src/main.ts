@@ -187,6 +187,8 @@ function canvasPoint(ev: PointerEvent): Pt {
 }
 
 let dragging = -1;
+/** Corner minus finger at first touch, kept while dragging so the corner moves relative to the touch. */
+let dragOffset: Pt = { x: 0, y: 0 };
 photoCanvas.addEventListener("pointerdown", (ev) => {
   if (!grid) return;
   const p = canvasPoint(ev);
@@ -200,6 +202,7 @@ photoCanvas.addEventListener("pointerdown", (ev) => {
   });
   if (best >= 0) {
     dragging = best;
+    dragOffset = { x: corners[best].x - p.x, y: corners[best].y - p.y };
     try {
       photoCanvas.setPointerCapture(ev.pointerId);
     } catch {
@@ -209,7 +212,8 @@ photoCanvas.addEventListener("pointerdown", (ev) => {
 });
 photoCanvas.addEventListener("pointermove", (ev) => {
   if (dragging < 0 || !grid) return;
-  corners[dragging] = canvasPoint(ev);
+  const p = canvasPoint(ev);
+  corners[dragging] = { x: p.x + dragOffset.x, y: p.y + dragOffset.y };
   grid = gridFromCorners(grid.size, corners);
   drawPhoto();
 });
