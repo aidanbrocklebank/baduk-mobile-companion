@@ -13,11 +13,23 @@ row or column on full boards. An object detector would need training data we don
 The classical pipeline read all 5 samples perfectly.
 
 1. **Working image:** downscale to 800 px on the long side (box filter).
-2. **Board quad:** HSV wood mask (hue 15–55°, sat 0.12–0.85, val ≥ 0.4). Measured values: yellow
-   boards have s≈0.45–0.55, the birch board s≈0.17–0.25, and stones and tables s < 0.1. The largest
-   connected component, then the convex hull of each row's extremes, then the 4 corners as
-   extremes of ±x±y. This assumes the board is roughly upright in the frame. Stones overhanging
-   the edge and the board's side face make the quad slightly wrong, and step 4 absorbs that.
+2. **Rough quad, two ways, keep the better.**
+   - *Lines (preferred):* thin-dark-line response across x and across y, then a Hough transform per
+     family (slope ±0.6, 1 px bins, top 10% of responses). Grid lines share a vanishing point, so a
+     family's (position, slope) pairs lie on a line. RANSAC over pairs of peaks keeps that
+     consistent set, rejecting stray lines (text, table edges). Near-duplicates are merged, and end
+     lines separated by >1.8× the median gap are trimmed. The outermost lines give the grid quad,
+     which is widened by 15% per side, because outer lines may be hidden under stones and the size
+     check needs to see a spacing past the edge. This handles boards on wooden tables, hands in
+     frame, and boards filling the frame (the 13×13 phone photos), all of which broke the colour
+     approach.
+   - *Wood colour (fallback):* HSV wood mask (hue 15–55°, sat 0.12–0.85, val ≥ 0.4). Then the
+     largest component and the convex hull of each row's extremes give 4 corners as extremes of
+     ±x±y. This is what works when a heavily grained dark table out-votes a pale board's faint
+     lines in the Hough transform (sample 0921).
+   - Both are fitted (steps 3–5), and the fit with the higher *coverage* wins: the mean line
+     response along its own grid lines. This roughly doubles detection time (~1 s per photo on the
+     PC).
 3. **Rectify** the quad to 640×640 grayscale. **Thin-dark-line filter:**
    `min(I(x−3), I(x+3)) − I(x)`, clamped ≥ 0. Because it needs both sides brighter, stone edges
    score ≈0 and only thin lines respond. Column and row sums give profiles.
@@ -27,15 +39,23 @@ The classical pipeline read all 5 samples perfectly.
    spacing beyond each end. Without it, N adjacent lines of a bigger board score as well per line
    as the full grid: a real 13×13 photo was read as 9×9. Pick the N with the best combined x+y
    score. The UI's size dropdown re-runs detection restricted to one N, as a per-photo override.
-5. **Per-line refinement:** each line's two endpoints move ±0.2 spacing to maximise the response
+5. **Shift check:** a fit can slip one spacing onto a board edge, which is straight and parallel to
+   the grid, when the outer row is under stones. Shifts of −1/0/+1 spacing per axis are scored by
+   the mean response of each family's lines between the other family's outermost lines. Real grid
+   lines span exactly that range, and nothing crosses the margin.
+6. **Per-line refinement:** each line's two endpoints move ±0.2 spacing to maximise the response
    along the segment. Intersect the lines, map back to the image, and least-squares fit the
    homography (grid coords → image). Refit twice, dropping points more than 0.2 cell from the
    consensus.
-6. **Classification:** an ellipse of radius 0.3 cell around each intersection, sampled in the
+7. **Classification:** an ellipse of radius 0.3 cell around each intersection, sampled in the
    working image. Features are the median V and median S. k-means with 3 clusters, seeded at
    darkest / median-L-max-S / max(L−S). Sanity checks demote the black or white cluster if it
    isn't clearly darker or less saturated than the board, which covers boards with no stones of
    one colour. Confidence = (d2 − d1) / d2. Below 0.25 the point gets a red dashed ring in the UI.
+
+The Node tools load JPEGs through `tools/jpeg.ts`, which applies EXIF orientation as the browser
+does. Phone photos are stored sideways with an orientation tag, and ignoring it gives a rotated
+board.
 
 Stone height and perspective: the visible stone top sits a little "up" the image from its
 intersection. Sampling at the intersection itself was fine on all samples, even the very

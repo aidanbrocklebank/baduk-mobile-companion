@@ -1,7 +1,7 @@
 // Runs board detection + classification on every photo in samples/, writes overlay images,
 // and compares against samples/<name>.txt ground truth where present.
 //
-//   npx tsx tools/run-samples.ts [outDir]
+//   npx tsx tools/run-samples.ts [outDir] [samplesDir]
 //
 // Ground truth format: one row per line, far edge of the photo first, using . B W.
 
@@ -11,9 +11,10 @@ import jpeg from "jpeg-js";
 import { BLACK, WHITE, type Stone } from "../src/board";
 import { applyH, type Pt } from "../src/geometry";
 import { classify, detectGrid, type RGBAImage } from "../src/vision";
+import { loadJpeg } from "./jpeg";
 
-const SAMPLES = "samples";
 const outDir = process.argv[2] ?? "out";
+const SAMPLES = process.argv[3] ?? "samples";
 mkdirSync(outDir, { recursive: true });
 
 type RGB = [number, number, number];
@@ -50,7 +51,13 @@ const sym = (s: Stone) => (s === BLACK ? "B" : s === WHITE ? "W" : ".");
 let totalWrong = 0, totalChecked = 0;
 for (const file of readdirSync(SAMPLES).filter((f) => /\.jpe?g$/i.test(f)).sort()) {
   const name = basename(file).replace(/\.jpe?g$/i, "");
-  const img = jpeg.decode(readFileSync(join(SAMPLES, file)), { useTArray: true, maxMemoryUsageInMB: 2048 }) as RGBAImage;
+  let img: RGBAImage;
+  try {
+    img = loadJpeg(join(SAMPLES, file));
+  } catch (e) {
+    console.log(`${name}: can't decode (${(e as Error).message})`);
+    continue;
+  }
   const t0 = performance.now();
   const det = detectGrid(img);
   if (!det) {

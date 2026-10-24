@@ -1,8 +1,9 @@
 // Photo -> board: find the board, fit the grid, classify each intersection.
 //
 // Pipeline (see TECH.md for the reasoning):
-//  1. Downscale to a working image and segment wood-coloured pixels; the largest blob's
-//     convex hull gives a rough board quadrilateral.
+//  1. Downscale to a working image and find the grid's two line families with a Hough transform
+//     over thin dark lines, giving a rough grid quadrilateral. (Fallback: the convex hull of the
+//     largest wood-coloured blob.)
 //  2. Rectify the quad to a square and score evenly spaced vertical/horizontal line positions
 //     with a thin-dark-line filter, choosing the board size (9/13/19) that fits best.
 //  3. Refine each grid line individually, intersect them and fit the final homography from
@@ -103,7 +104,155 @@ function grayAt(img: RGBAImage, x: number, y: number): number {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 1. Rough board quad from wood colour
+// 1a. Rough grid quad from the grid lines themselves (preferred)
+//
+// Independent of board colour and background, so it copes with a wooden table, hands, or a
+// board filling the frame. Each line family (near-vertical, near-horizontal) is found with a
+// Hough transform over the thin-dark-line response. Grid lines meet at a common vanishing point,
+// so their (slope, position) pairs lie on a straight line; fitting that rejects stray lines such
+// as text or table edges.
+
+interface HoughLine {
+  /** Position across the family's direction, measured at the image centre line. */
+  a: number;
+  /** Slope: d(across)/d(along). */
+  b: number;
+  votes: number;
+}
+
+const SLOPE_MAX = 0.6; // about 31 degrees either side
+const SLOPE_STEP = 0.01;
+
+/** Thin dark line response across x (finds near-vertical lines) or across y. */
+function thinLines(gray: Float32Array, w: number, h: number, acrossX: boolean, d = 2): Float32Array {
+  const out = new Float32Array(w * h);
+  const step = acrossX ? 1 : w;
+  for (let y = d; y < h - d; y++) {
+    for (let x = d; x < w - d; x++) {
+      const i = y * w + x;
+      const r = Math.min(gray[i - d * step], gray[i + d * step]) - gray[i];
+      out[i] = r > 0 ? r : 0;
+    }
+  }
+  return out;
+}
+
+/** Hough lines of one family. `along` is the coordinate the lines run along (y for vertical). */
+function houghFamily(resp: Float32Array, w: number, h: number, vertical: boolean): HoughLine[] {
+  // Keep only clearly line-like pixels.
+  const sorted = Array.from(resp).filter((v) => v > 0).sort((x, y) => x - y);
+  if (sorted.length < 100) return [];
+  const thr = Math.max(12, sorted[Math.floor(sorted.length * 0.9)]);
+  const acrossLen = vertical ? w : h, alongLen = vertical ? h : w;
+  const centre = alongLen / 2;
+  const nb = Math.round((2 * SLOPE_MAX) / SLOPE_STEP) + 1;
+  const offset = Math.round(acrossLen * 0.5);
+  const na = acrossLen * 2;
+  const acc = new Float32Array(nb * na);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = resp[y * w + x];
+      if (v < thr) continue;
+      const across = vertical ? x : y, along = vertical ? y : x;
+      for (let k = 0; k < nb; k++) {
+        const b = -SLOPE_MAX + k * SLOPE_STEP;
+        const ai = Math.round(across - b * (along - centre)) + offset;
+        if (ai >= 0 && ai < na) acc[k * na + ai] += v;
+      }
+    }
+  }
+  let max = 0;
+  for (const v of acc) if (v > max) max = v;
+  const peaks: HoughLine[] = [];
+  for (let k = 0; k < nb; k++) {
+    for (let ai = 0; ai < na; ai++) {
+      const v = acc[k * na + ai];
+      if (v < max * 0.2) continue;
+      let isMax = true;
+      for (let dk = -3; dk <= 3 && isMax; dk++) {
+        for (let da = -4; da <= 4; da++) {
+          const kk = k + dk, aa = ai + da;
+          if ((dk || da) && kk >= 0 && kk < nb && aa >= 0 && aa < na && acc[kk * na + aa] > v) {
+            isMax = false;
+            break;
+          }
+        }
+      }
+      if (isMax) peaks.push({ a: ai - offset, b: -SLOPE_MAX + k * SLOPE_STEP, votes: v });
+    }
+  }
+  return peaks.sort((x, y) => y.votes - x.votes).slice(0, 60);
+}
+
+/**
+ * The grid's lines within one family: those consistent with a shared vanishing point
+ * (slope linear in position), minus stragglers separated from the rest by an outsized gap.
+ */
+function gridLines(peaks: HoughLine[]): HoughLine[] {
+  if (peaks.length < 4) return [];
+  let best: HoughLine[] = [];
+  let bestVotes = 0;
+  for (let i = 0; i < peaks.length; i++) {
+    for (let j = i + 1; j < peaks.length; j++) {
+      const p = peaks[i], q = peaks[j];
+      if (Math.abs(p.a - q.a) < 3) continue;
+      const k = (q.b - p.b) / (q.a - p.a), c = p.b - k * p.a;
+      const inl = peaks.filter((l) => Math.abs(l.b - (k * l.a + c)) < 0.025);
+      const votes = inl.reduce((s, l) => s + l.votes, 0);
+      if (votes > bestVotes) {
+        bestVotes = votes;
+        best = inl;
+      }
+    }
+  }
+  // Merge near-duplicates (one physical line found twice), keeping the stronger.
+  const lines = best.sort((x, y) => x.a - y.a).filter((l, i, arr) => i === 0 || l.a - arr[i - 1].a > 4 || l.votes > arr[i - 1].votes);
+  const dedup: HoughLine[] = [];
+  for (const l of lines) {
+    const last = dedup[dedup.length - 1];
+    if (last && l.a - last.a <= 4) {
+      if (l.votes > last.votes) dedup[dedup.length - 1] = l;
+    } else dedup.push(l);
+  }
+  // Trim stragglers at either end (a text line, a table edge) beyond an outsized gap.
+  for (;;) {
+    if (dedup.length < 4) return [];
+    const gaps = dedup.slice(1).map((l, i) => l.a - dedup[i].a);
+    const med = gaps.slice().sort((x, y) => x - y)[gaps.length >> 1];
+    if (gaps[0] > 1.8 * med) dedup.shift();
+    else if (gaps[gaps.length - 1] > 1.8 * med) dedup.pop();
+    else return dedup;
+  }
+}
+
+/** Rough grid outline in working-image pixels (TL, TR, BR, BL), from line detection. */
+function lineQuad(img: RGBAImage): Pt[] | null {
+  const { width: w, height: h, data } = img;
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  const vLines = gridLines(houghFamily(thinLines(gray, w, h, true), w, h, true));
+  const hLines = gridLines(houghFamily(thinLines(gray, w, h, false), w, h, false));
+  if (vLines.length < 4 || hLines.length < 4) return null;
+  const cx = w / 2, cy = h / 2;
+  // vertical: x = a + b (y - cy); horizontal: y = a + b (x - cx)
+  const meet = (v: HoughLine, hz: HoughLine): Pt => {
+    // x = v.a + v.b (y - cy), y = hz.a + hz.b (x - cx)
+    const x = (v.a + v.b * (hz.a - hz.b * cx - cy)) / (1 - v.b * hz.b);
+    return { x, y: hz.a + hz.b * (x - cx) };
+  };
+  const [l, r] = [vLines[0], vLines[vLines.length - 1]];
+  const [t, bt] = [hLines[0], hLines[hLines.length - 1]];
+  return [meet(l, t), meet(r, t), meet(r, bt), meet(l, bt)];
+}
+
+/** Grows a grid quad outward by `m` of its size on every side (perspective-correct). */
+function expandQuad(quad: Pt[], m: number): Pt[] {
+  const H = fitHomography([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], quad);
+  return [{ x: -m, y: -m }, { x: 1 + m, y: -m }, { x: 1 + m, y: 1 + m }, { x: -m, y: 1 + m }].map((p) => applyH(H, p));
+}
+
+// ---------------------------------------------------------------------------------------------
+// 1b. Rough board quad from wood colour (fallback)
 
 function isWood(r: number, g: number, b: number): boolean {
   const [h, s, v] = hsv(r, g, b);
@@ -273,6 +422,50 @@ function refineLine(resp: Float32Array, vertical: boolean, pos: number, along: [
   return best;
 }
 
+/** Mean response along the segment from `a0` to `a1` of the line at `pos` (±1 px across). */
+function segmentResponse(resp: Float32Array, vertical: boolean, pos: number, a0: number, a1: number): number {
+  let sum = 0, count = 0;
+  for (let a = Math.max(0, Math.round(a0)); a <= Math.min(RECT - 1, Math.round(a1)); a++) {
+    let m = 0;
+    for (let d = -1; d <= 1; d++) {
+      const c = Math.round(pos) + d;
+      if (c < 0 || c >= RECT) continue;
+      m = Math.max(m, vertical ? resp[a * RECT + c] : resp[c * RECT + a]);
+    }
+    sum += m;
+    count++;
+  }
+  return count ? sum / count : 0;
+}
+
+/**
+ * The 1D fits can slip by a whole spacing onto a board edge, which is straight and parallel to
+ * the grid lines (common when the outer row is hidden under stones). Grid lines of one family
+ * run exactly between the outermost lines of the other, while nothing crosses the margin, so
+ * try shifting each axis by one spacing and keep the placement whose lines are best covered.
+ */
+function bestShift(rv: Float32Array, rh: Float32Array, n: number, fx: AxisFit, fy: AxisFit): { fx: AxisFit; fy: AxisFit; coverage: number } {
+  let best = { fx, fy }, bestScore = -Infinity;
+  for (const sx of [-1, 0, 1]) {
+    for (const sy of [-1, 0, 1]) {
+      const x0 = fx.start + sx * fx.spacing, y0 = fy.start + sy * fy.spacing;
+      const x1 = x0 + (n - 1) * fx.spacing, y1 = y0 + (n - 1) * fy.spacing;
+      if (x0 < 0 || y0 < 0 || x1 >= RECT || y1 >= RECT) continue;
+      let score = 0;
+      for (let i = 0; i < n; i++) {
+        score += segmentResponse(rv, true, x0 + i * fx.spacing, y0, y1);
+        score += segmentResponse(rh, false, y0 + i * fy.spacing, x0, x1);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = { fx: { ...fx, start: x0 }, fy: { ...fy, start: y0 } };
+      }
+    }
+  }
+  // Mean line response per grid line: comparable between fits, used to pick the better quad.
+  return { ...best, coverage: bestScore / (2 * n) };
+}
+
 function intersect(p1: Pt, p2: Pt, p3: Pt, p4: Pt): Pt {
   const d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x);
   const a = p1.x * p2.y - p1.y * p2.x, b = p3.x * p4.y - p3.y * p4.x;
@@ -287,8 +480,26 @@ export interface Detection {
 
 export function detectGrid(img: RGBAImage, sizes = BOARD_SIZES): Detection | null {
   const work = downscale(img, WORK_SIDE);
-  const quad = boardQuad(work.img);
-  if (!quad) return null;
+  // Two ways to find roughly where the board is; each fails on some photos (lines: a grainy
+  // table out-votes faint grid lines; colour: a wooden table or a board filling the frame).
+  // Fit the grid inside each and keep the fit whose lines the photo supports best.
+  const quads: Pt[][] = [];
+  // The line-based quad hugs the detected grid lines, so widen it: the outermost lines may have
+  // been missed under stones, and the size check needs to see a spacing beyond the grid.
+  const lines = lineQuad(work.img);
+  if (lines) quads.push(expandQuad(lines, 0.15));
+  const wood = boardQuad(work.img);
+  if (wood) quads.push(wood);
+  let best: { det: Detection; coverage: number } | null = null;
+  for (const quad of quads) {
+    const fit = fitInQuad(work, quad, sizes);
+    if (fit && (!best || fit.coverage > best.coverage)) best = fit;
+  }
+  return best?.det ?? null;
+}
+
+/** Fits the grid inside a rough quad (working-image pixels). */
+function fitInQuad(work: Work, quad: Pt[], sizes: number[]): { det: Detection; coverage: number } | null {
   const { gray, H: rectToWork } = rectify(work.img, quad);
   const rv = lineResponse(gray, true), rh = lineResponse(gray, false);
   const pv = profile(rv, true), ph = profile(rh, false);
@@ -299,7 +510,8 @@ export function detectGrid(img: RGBAImage, sizes = BOARD_SIZES): Detection | nul
     if (!best || fx.score + fy.score > best.fx.score + best.fy.score) best = { n, fx, fy };
   }
   if (!best) return null;
-  const { n, fx, fy } = best;
+  const { n } = best;
+  const { fx, fy, coverage } = bestShift(rv, rh, n, best.fx, best.fy);
 
   const xs = Array.from({ length: n }, (_, i) => fx.start + i * fx.spacing);
   const ys = Array.from({ length: n }, (_, i) => fy.start + i * fy.spacing);
@@ -329,7 +541,7 @@ export function detectGrid(img: RGBAImage, sizes = BOARD_SIZES): Detection | nul
     if (weights.filter((w) => w).length < 8) break;
     H = fitHomography(src, dst, weights);
   }
-  return { grid: { size: n, H }, quad: quad.map((p) => ({ x: p.x * work.scale, y: p.y * work.scale })) };
+  return { det: { grid: { size: n, H }, quad: quad.map((p) => ({ x: p.x * work.scale, y: p.y * work.scale })) }, coverage };
 }
 
 function sub(a: Pt, b: Pt): [number, number] {
