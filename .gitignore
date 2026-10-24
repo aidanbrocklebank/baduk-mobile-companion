@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+public/models/
+model-build/.venv/
+model-build/dl/
+model-build/katago-src/
