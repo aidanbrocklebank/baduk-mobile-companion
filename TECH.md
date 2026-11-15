@@ -114,13 +114,13 @@ implemented yet.
 - Analyses are coalesced (`analyse` / `runAnalyses`). Inference can't be cancelled, so at most
   one run is in flight, and any requests during it collapse into one follow-up on the latest
   stones. Before this, each stone edit queued a ~3 s run, which made step 2 very slow after a
-  few edits. Results are dropped if the stones or `boardGeneration` (bumped by Clear and new
+  few edits. Results are dropped if the stones or `boardGeneration` (bumped by Exit and new
   photos) changed meanwhile.
 - The model starts loading (and the session is created) when the page opens, so the first
   photo doesn't wait for it.
 - Text under the board is limited to plain instructions, by request. Diagnostics such as
   KataGo's timing and expected lead go to the console.
-- The start screen shows only the big Camera and Gallery buttons. The header Clear button shows
+- The start screen shows only the big Camera and Gallery buttons. The header Exit button shows
   while a board is loaded and returns there.
 - Any stone edit (or corner drag) clears the dead marks and re-runs KataGo.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
@@ -141,7 +141,7 @@ implemented yet.
   re-encoded JPEG only matters if the user drags corners again.
 - Opening a game sets stage 3, `unlocked` 3 and `deadTouched` true, and runs KataGo in the
   background so Refresh on stage 2 has a suggestion without overwriting the saved marks. It also
-  shows the game's komi in the box without writing it to localStorage; Clear and new photos put
+  shows the game's komi in the box without writing it to localStorage; Exit and new photos put
   the user's own komi back (`restoreKomi`).
 - Thumbnails are the board SVG (`renderDiagram`) with area marks, drawn from the record. There's
   no stored image. `.thumb .d-line` thickens the grid lines so they survive the shrink.

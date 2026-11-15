@@ -66,7 +66,7 @@ press **Camera** or **Gallery**. The app reads the board and opens at step 2:
    show the area each side counts. **Add names** lets you enter the Black and White players.
 
 You can jump back and forth between any steps you've already reached. Changing the stones means
-the dead stones must be confirmed again. **Clear** returns to the start screen.
+the dead stones must be confirmed again. **Exit** returns to the start screen.
 
 Every board that reaches the score step is saved on the device. **History**, at the bottom of the
 start screen, lists them newest first, each with a small picture of the scored board, the date and
