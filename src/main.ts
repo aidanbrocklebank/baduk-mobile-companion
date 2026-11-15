@@ -389,7 +389,7 @@ async function openGame(g: SavedGame) {
 }
 
 function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", hour12: true });
 }
 
 function matchup(black: string, white: string): string {
