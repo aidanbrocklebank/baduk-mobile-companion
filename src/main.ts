@@ -631,7 +631,7 @@ function refresh() {
   $("score-black").textContent = `${score.black}`;
   $("score-white").textContent = `${score.white - k} + ${k} komi = ${score.white}`;
   const m = score.margin;
-  const winner = (colour: string, name: string) => (name ? `${name} (${colour})` : colour);
+  const winner = (colour: string, name: string) => (name ? `${name} (${colour.toLowerCase()})` : colour);
   $("result").textContent = m === 0
     ? "Jigo (draw)"
     : `${m > 0 ? winner("Black", blackName) : winner("White", whiteName)} wins by ${Math.abs(m)}`;
