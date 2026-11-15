@@ -459,3 +459,8 @@ main {
     transform: rotate(360deg);
   }
 }
+
+/* De-emphasised button: text and icon in --muted instead of --ink. */
+.btn.subtle {
+  color: var(--muted);
+}

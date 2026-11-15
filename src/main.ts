@@ -637,7 +637,9 @@ function refresh() {
     : `${m > 0 ? winner("Black", blackName) : winner("White", whiteName)} wins by ${Math.abs(m)}`;
   $("player-black").textContent = blackName;
   $("player-white").textContent = whiteName;
-  $("names-label").textContent = blackName || whiteName ? "Edit names" : "Add names";
+  const named = Boolean(blackName || whiteName);
+  $("names-label").textContent = named ? "Edit names" : "Add names";
+  $("names-btn").classList.toggle("subtle", !named); // de-emphasised until names are added
   $("names-btn").hidden = !$("names-form").hidden;
 }
 
