@@ -36,6 +36,15 @@
         <p id="start-msg" class="start-msg" hidden></p>
       </section>
 
+      <section id="history" class="history" hidden>
+        <div class="history-head">
+          <button id="history-close" class="btn"><i data-lucide="arrow-left"></i><span>Back</span></button>
+          <h2>History</h2>
+        </div>
+        <p id="history-empty" class="history-empty" hidden>No scored games yet.</p>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+
       <ol id="steps" class="steps" hidden>
         <li><button data-stage="1">1. Stones</button></li>
         <li><button data-stage="2">2. Dead stones</button></li>
@@ -62,13 +71,24 @@
       <section id="score-section" class="card" hidden>
         <table class="score">
           <tbody>
-            <tr><th>Black</th><td id="score-black"></td></tr>
-            <tr><th>White</th><td id="score-white"></td></tr>
+            <tr><th>Black <span id="player-black" class="player"></span></th><td id="score-black"></td></tr>
+            <tr><th>White <span id="player-white" class="player"></span></th><td id="score-white"></td></tr>
           </tbody>
         </table>
         <p id="result" class="result"></p>
+        <form id="names-form" class="names-form" hidden>
+          <label>Black <input id="name-black" type="text" autocomplete="off" enterkeyhint="next" /></label>
+          <label>White <input id="name-white" type="text" autocomplete="off" enterkeyhint="done" /></label>
+          <div class="names-actions">
+            <button id="names-cancel" type="button" class="btn">Cancel</button>
+            <button type="submit" class="btn primary"><i data-lucide="check"></i><span>Save</span></button>
+          </div>
+        </form>
+        <button id="names-btn" class="btn wide"><i data-lucide="user-pen"></i><span id="names-label">Add names</span></button>
       </section>
     </main>
+
+    <button id="history-btn" class="history-btn" hidden><i data-lucide="history"></i><span>History</span></button>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

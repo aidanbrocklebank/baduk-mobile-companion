@@ -277,7 +277,144 @@ main {
 .score th {
   text-align: left;
   font-weight: 600;
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 1rem !important;
+}
+
+.player {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.btn.wide {
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.names-form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 0.0625rem solid var(--line);
+}
+
+.names-form label {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  align-items: center;
+  font-weight: 600;
+}
+
+.names-form input {
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.names-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Pinned to the bottom of the start screen, full width like the main column. */
+.history-btn {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0rem));
+  transform: translateX(-50%);
+  width: calc(100% - 2rem);
+  max-width: 38rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.history-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.history-empty {
+  color: var(--muted);
+  text-align: center;
+}
+
+.history-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.thumb {
+  flex: none;
   width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.3rem;
+}
+
+/* The diagram is drawn at 40 units a cell; thicken lines so they survive the shrink. */
+.thumb .d-line {
+  stroke-width: 2.5;
+}
+
+.history-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.history-date {
+  font-weight: 600;
+}
+
+.history-names {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .score td,

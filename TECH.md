@@ -126,6 +126,28 @@ implemented yet.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
   pointer-up.
 
+## History (`src/history.ts`)
+
+- IndexedDB database `go-photo-scorer`. Store `games` holds the small records (size, grid `H`,
+  stones, dead, uncertain, komi, names, timestamps). Store `photos` holds the 1600 px working
+  photo as a JPEG, keyed by game id, so listing the history doesn't load the photos.
+- A game is saved the first time it reaches stage 3 (`goTo(3)` → `persistGame`). After that, the
+  same entry (`gameId`) is updated whenever stage 3 is entered again, the names are saved, or the
+  komi changes on stage 3. Edits made on stages 1–2 only reach the history once re-scored, so a
+  saved entry is always a scored board. The photo never changes, so it's written once
+  (`photoSaved`).
+- We store `H` rather than re-detecting, so reopening shows the exact grid (it may include
+  corner drags). Stones aren't re-classified on open; the saved ones are used, and the
+  re-encoded JPEG only matters if the user drags corners again.
+- Opening a game sets stage 3, `unlocked` 3 and `deadTouched` true, and runs KataGo in the
+  background so Refresh on stage 2 has a suggestion without overwriting the saved marks. It also
+  shows the game's komi in the box without writing it to localStorage; Clear and new photos put
+  the user's own komi back (`restoreKomi`).
+- Thumbnails are the board SVG (`renderDiagram`) with area marks, drawn from the record. There's
+  no stored image. `.thumb .d-line` thickens the grid lines so they survive the shrink.
+- `navigator.storage.persist()` is requested on the first save so the browser is less likely to
+  evict the history.
+
 ## Prior art
 
 - kaya-go on Hugging Face: ONNX KataGo models (b28 only, very large) and "moku" RT-DETR Go board

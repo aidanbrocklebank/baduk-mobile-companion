@@ -63,10 +63,15 @@ press **Camera** or **Gallery**. The app reads the board and opens at step 2:
 2. **Dead stones**: KataGo's suggested dead stones are shown faded. Tap a group to mark it dead
    or alive. **Refresh** goes back to KataGo's suggestions. Press **Confirm groups** to score.
 3. **Score**: Chinese area scoring (stones + surrounded empty points) plus komi. Small squares
-   show the area each side counts.
+   show the area each side counts. **Add names** lets you enter the Black and White players.
 
 You can jump back and forth between any steps you've already reached. Changing the stones means
 the dead stones must be confirmed again. **Clear** returns to the start screen.
+
+Every board that reaches the score step is saved on the device. **History**, at the bottom of the
+start screen, lists them newest first, each with a small picture of the scored board, the date and
+time, and the player names if you added them. Tap one to reopen its score page; you can step back
+to fix the stones or dead stones, and the saved game is updated when you reach the score again.
 
 ## Testing against sample photos
 

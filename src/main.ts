@@ -1,7 +1,8 @@
 import "./style.css";
-import { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
+import { listGames, loadPhotoBlob, newGameId, saveGame, type SavedGame } from "./history";
 import { applyH, type Pt } from "./geometry";
 import { estimateOwnership, loadModel, suggestDead } from "./katago";
 import { BOARD_SIZES, classify, detectGrid, gridCorners, gridFromCorners, type GridFit, type RGBAImage } from "./vision";
@@ -42,23 +43,35 @@ let katagoFailed = false;
 let suggestion: { key: string; dead: boolean[] } | null = null;
 /** Once the user edits dead marks or confirms them, KataGo results no longer overwrite them. */
 let deadTouched = false;
+/** The history entry for this photo, created the first time it reaches the score step. */
+let gameId: string | null = null;
+let gameCreatedAt = 0;
+/** Whether the photo is already in the history store (it never changes, so it's written once). */
+let photoSaved = false;
+let blackName = "";
+let whiteName = "";
+let historyOpen = false;
 
 function komi(): number {
   const v = parseFloat(komiInput.value);
   return Number.isFinite(v) ? v : 0;
 }
 
-try {
-  const saved = localStorage.getItem("komi");
-  if (saved) komiInput.value = saved;
-} catch {
-  // storage unavailable: keep the default
+/** Sets the komi box to the user's last typed komi (a history game may have shown its own). */
+function restoreKomi() {
+  try {
+    const saved = localStorage.getItem("komi");
+    if (saved) komiInput.value = saved;
+  } catch {
+    // storage unavailable: keep the default
+  }
 }
+restoreKomi();
 
 // ---------------------------------------------------------------------------------------------
 // Photo loading and grid fitting
 
-async function loadPhoto(file: File) {
+async function decodePhoto(file: Blob) {
   const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
   const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
@@ -68,7 +81,21 @@ async function loadPhoto(file: File) {
   // Phone photos are ~12 MP; the default low-quality downscale aliases the thin grid lines.
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
-  photo = { bitmap: c, img: ctx.getImageData(0, 0, c.width, c.height) };
+  return { bitmap: c, img: ctx.getImageData(0, 0, c.width, c.height) };
+}
+
+/** Forgets the history entry and names, for a new photo or Clear. */
+function resetGame() {
+  gameId = null;
+  photoSaved = false;
+  blackName = whiteName = "";
+  $("names-form").hidden = true;
+  restoreKomi();
+}
+
+async function loadPhoto(file: File) {
+  photo = await decodePhoto(file);
+  resetGame();
 
   showStartMessage("Reading the board…");
   await nextFrame();
@@ -109,6 +136,7 @@ function clearBoard() {
   photo = null;
   grid = null;
   board = null;
+  resetGame();
   showStartMessage("");
   refresh();
 }
@@ -256,6 +284,7 @@ diagram.addEventListener("click", (ev) => {
 
 function goTo(s: Stage) {
   stage = s;
+  if (s === 3) void persistGame();
   refresh();
   window.scrollTo({ top: 0 });
 }
@@ -289,6 +318,161 @@ $("clear").addEventListener("click", clearBoard);
 for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
   b.addEventListener("click", () => goTo(parseInt(b.dataset.stage!, 10) as Stage));
 }
+
+// ---------------------------------------------------------------------------------------------
+// History
+
+/** Saves the current board to its history entry (creating it on the first score). */
+async function persistGame() {
+  if (!photo || !grid || !board) return;
+  if (!gameId) {
+    gameId = newGameId();
+    gameCreatedAt = Date.now();
+  }
+  // Snapshot everything before awaiting, so later edits don't leak into this save.
+  const game: SavedGame = {
+    id: gameId,
+    createdAt: gameCreatedAt,
+    updatedAt: Date.now(),
+    size: grid.size,
+    H: grid.H.slice(),
+    stones: board.stones.slice(),
+    dead: dead.slice(),
+    uncertain: uncertain.slice(),
+    komi: komi(),
+    blackName,
+    whiteName,
+  };
+  const bitmap = photo.bitmap;
+  try {
+    const blob = photoSaved ? undefined : await canvasToJpeg(bitmap);
+    await saveGame(game, blob);
+    photoSaved = true;
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch (e) {
+    console.error("Couldn't save to history", e);
+  }
+}
+
+function canvasToJpeg(c: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    c.toBlob((b) => (b ? resolve(b) : reject(new Error("JPEG encoding failed"))), "image/jpeg", 0.92));
+}
+
+async function openGame(g: SavedGame) {
+  const blob = await loadPhotoBlob(g.id);
+  if (!blob) throw new Error("its photo is missing");
+  photo = await decodePhoto(blob);
+  boardGeneration++;
+  grid = { size: g.size, H: g.H.slice() };
+  corners = gridCorners(grid);
+  board = { size: g.size, stones: g.stones.slice() };
+  uncertain = g.uncertain.slice();
+  dead = g.dead.slice();
+  deadTouched = true; // keep the saved marks; KataGo's answer only backs Refresh
+  suggestion = null;
+  gameId = g.id;
+  gameCreatedAt = g.createdAt;
+  photoSaved = true;
+  blackName = g.blackName;
+  whiteName = g.whiteName;
+  $("names-form").hidden = true;
+  komiInput.value = String(g.komi);
+  sizeSelect.value = String(g.size);
+  stage = 3;
+  unlocked = 3;
+  historyOpen = false;
+  drawPhoto();
+  refresh();
+  window.scrollTo({ top: 0 });
+  analyse();
+}
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function matchup(black: string, white: string): string {
+  return black || white ? `${black || "Black"} vs ${white || "White"}` : "";
+}
+
+async function showHistory() {
+  historyOpen = true;
+  refresh();
+  window.scrollTo({ top: 0 });
+  let games: SavedGame[];
+  try {
+    games = await listGames();
+  } catch (e) {
+    console.error("Couldn't read history", e);
+    games = [];
+  }
+  $("history-list").replaceChildren(...games.map(historyEntry));
+  $("history-empty").hidden = games.length > 0;
+}
+
+function historyEntry(g: SavedGame): HTMLLIElement {
+  const span = (cls: string, text: string) => {
+    const e = document.createElement("span");
+    e.className = cls;
+    e.textContent = text;
+    return e;
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("thumb");
+  svg.setAttribute("aria-hidden", "true");
+  const b: Board = { size: g.size, stones: g.stones };
+  renderDiagram(svg, {
+    board: b,
+    dead: g.dead,
+    area: scoreArea(b, g.dead, g.komi).area,
+    uncertain: new Array<boolean>(g.stones.length).fill(false),
+  });
+  const text = span("history-text", "");
+  text.append(span("history-date", formatDate(g.createdAt)));
+  const names = matchup(g.blackName, g.whiteName);
+  if (names) text.append(span("history-names", names));
+
+  const btn = document.createElement("button");
+  btn.className = "history-entry";
+  btn.append(svg, text);
+  btn.addEventListener("click", () => {
+    openGame(g).catch((e) => {
+      historyOpen = false;
+      clearBoard();
+      showStartMessage(`Couldn't open that game: ${(e as Error).message}`);
+    });
+  });
+  const li = document.createElement("li");
+  li.append(btn);
+  return li;
+}
+
+$("history-btn").addEventListener("click", () => void showHistory());
+$("history-close").addEventListener("click", () => {
+  historyOpen = false;
+  refresh();
+});
+
+$("names-btn").addEventListener("click", () => {
+  $<HTMLInputElement>("name-black").value = blackName;
+  $<HTMLInputElement>("name-white").value = whiteName;
+  $("names-form").hidden = false;
+  refresh();
+  $<HTMLInputElement>("name-black").focus();
+});
+$("names-cancel").addEventListener("click", () => {
+  $("names-form").hidden = true;
+  refresh();
+});
+$("names-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  blackName = $<HTMLInputElement>("name-black").value.trim();
+  whiteName = $<HTMLInputElement>("name-white").value.trim();
+  $("names-form").hidden = true;
+  void persistGame();
+  refresh();
+});
 
 // ---------------------------------------------------------------------------------------------
 // KataGo dead-stone suggestions
@@ -407,7 +591,10 @@ function instructions(): string {
 
 function refresh() {
   const loaded = board !== null;
-  $("start").hidden = loaded;
+  $("start").hidden = loaded || historyOpen;
+  $("history").hidden = !historyOpen;
+  $("history-btn").hidden = loaded || historyOpen;
+  document.querySelector<HTMLElement>(".settings")!.hidden = historyOpen;
   $("clear").hidden = !loaded;
   for (const id of ["steps", "board-section"]) $(id).hidden = !loaded;
   $("photo-section").hidden = !loaded || stage !== 1;
@@ -444,7 +631,14 @@ function refresh() {
   $("score-black").textContent = `${score.black}`;
   $("score-white").textContent = `${score.white - k} + ${k} komi = ${score.white}`;
   const m = score.margin;
-  $("result").textContent = m === 0 ? "Jigo (draw)" : `${m > 0 ? "Black" : "White"} wins by ${Math.abs(m)}`;
+  const winner = (colour: string, name: string) => (name ? `${name} (${colour})` : colour);
+  $("result").textContent = m === 0
+    ? "Jigo (draw)"
+    : `${m > 0 ? winner("Black", blackName) : winner("White", whiteName)} wins by ${Math.abs(m)}`;
+  $("player-black").textContent = blackName;
+  $("player-white").textContent = whiteName;
+  $("names-label").textContent = blackName || whiteName ? "Edit names" : "Add names";
+  $("names-btn").hidden = !$("names-form").hidden;
 }
 
 function nextFrame() {
@@ -470,13 +664,15 @@ komiInput.addEventListener("input", () => {
     // ignore
   }
   refresh();
+  if (stage === 3) void persistGame();
 });
 
 // Overrides the detected size for this photo. A different line count needs a fresh fit, since
 // the old grid's corners may be wrong.
 sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, ImageUp, RefreshCw, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, UserPen, X } });
+refresh();
 
 // Warm KataGo up in the background so the first photo doesn't wait for the model.
 getSession().catch(() => {
