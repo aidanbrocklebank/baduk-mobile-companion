@@ -147,6 +147,15 @@ implemented yet.
   no stored image. `.thumb .d-line` thickens the grid lines so they survive the shrink.
 - `navigator.storage.persist()` is requested on the first save so the browser is less likely to
   evict the history.
+- The photo JPEG is encoded when the photo loads (`photoJpeg`), not on the first save. Chrome runs
+  `toBlob` in idle time, which KataGo inference can starve. On the phone, a save started on
+  reaching Score could still be running after Exit, so History came up without the new game.
+  Saves are chained on `saves`, so they land in order, and `showHistory` awaits it before
+  listing.
+- Press and hold (550 ms, cancelled by a 10 px move, which means a scroll) or `contextmenu`
+  (Android long press, desktop right-click) on an entry opens the `<dialog>` delete
+  confirmation. The click that ends a long press is swallowed so it doesn't open the game.
+  `-webkit-touch-callout: none` and `user-select: none` stop the WebView's own long-press UI.
 
 ## Prior art
 

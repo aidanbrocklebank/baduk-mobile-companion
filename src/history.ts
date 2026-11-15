@@ -78,6 +78,14 @@ export async function loadPhotoBlob(id: string): Promise<Blob | undefined> {
   return result(db.transaction(PHOTOS).objectStore(PHOTOS).get(id) as IDBRequest<Blob | undefined>);
 }
 
+export async function deleteGame(id: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction([GAMES, PHOTOS], "readwrite");
+  tx.objectStore(GAMES).delete(id);
+  tx.objectStore(PHOTOS).delete(id);
+  await done(tx);
+}
+
 export function newGameId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }

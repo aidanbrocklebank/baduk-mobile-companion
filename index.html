@@ -88,6 +88,17 @@
       </section>
     </main>
 
+    <dialog id="delete-dialog" class="modal">
+      <form method="dialog">
+        <h2>Delete game from history?</h2>
+        <p id="delete-desc"></p>
+        <div class="modal-actions">
+          <button value="cancel" class="btn">Cancel</button>
+          <button value="delete" class="btn danger"><i data-lucide="trash-2"></i><span>Delete</span></button>
+        </div>
+      </form>
+    </dialog>
+
     <button id="history-btn" class="history-btn" hidden><i data-lucide="history"></i><span>History</span></button>
 
     <script type="module" src="/src/main.ts"></script>

@@ -72,6 +72,7 @@ Every board that reaches the score step is saved on the device. **History**, at 
 start screen, lists them newest first, each with a small picture of the scored board, the date and
 time, and the player names if you added them. Tap one to reopen its score page; you can step back
 to fix the stones or dead stones, and the saved game is updated when you reach the score again.
+Press and hold an entry to delete it from the history (you are asked to confirm first).
 
 ## Testing against sample photos
 

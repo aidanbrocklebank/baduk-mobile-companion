@@ -13,6 +13,8 @@
   --stone-edge: #555555; /* outline that keeps white stones visible on --wood */
   --warn: #e01b1b; /* uncertain photo reads: bright red, more saturated than --accent */
   --topbar-line: #6b5a48; /* subtle outline on the --ink top bar: --ink lifted toward --muted */
+  --danger: #b3261e; /* destructive buttons: deeper and redder than --accent, darker than --warn */
+  --scrim: rgba(43, 33, 24, 0.5); /* behind modals: --ink at half opacity */
 }
 
 * {
@@ -463,4 +465,47 @@ main {
 /* De-emphasised button: text and icon in --muted instead of --ink. */
 .btn.subtle {
   color: var(--muted);
+}
+
+/* History entries: no text selection or callout, so press-and-hold reaches our handler. */
+.history-entry {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.modal {
+  width: calc(100% - 2rem);
+  max-width: 24rem;
+  padding: 1rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.modal::backdrop {
+  background: var(--scrim);
+}
+
+.modal h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.modal p {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--accent-ink);
 }

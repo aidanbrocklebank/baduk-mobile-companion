@@ -1,9 +1,9 @@
 import "./style.css";
 import { registerPlugin } from "@capacitor/core";
-import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, UserPen, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, Trash2, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
-import { listGames, loadPhotoBlob, newGameId, saveGame, type SavedGame } from "./history";
+import { deleteGame, listGames, loadPhotoBlob, newGameId, saveGame, type SavedGame } from "./history";
 import { applyH, type Pt } from "./geometry";
 import { estimateOwnership, loadModel, suggestDead } from "./katago";
 import { BOARD_SIZES, classify, detectGrid, gridCorners, gridFromCorners, type GridFit, type RGBAImage } from "./vision";
@@ -11,6 +11,7 @@ import { BOARD_SIZES, classify, detectGrid, gridCorners, gridFromCorners, type G
 const MODEL_URL = "models/katago.onnx";
 const MAX_PHOTO_SIDE = 1600;
 const UNCERTAIN_BELOW = 0.25;
+const LONG_PRESS_MS = 550;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const photoCanvas = $<HTMLCanvasElement>("photo");
@@ -47,8 +48,14 @@ let deadTouched = false;
 /** The history entry for this photo, created the first time it reaches the score step. */
 let gameId: string | null = null;
 let gameCreatedAt = 0;
-/** Whether the photo is already in the history store (it never changes, so it's written once). */
-let photoSaved = false;
+/**
+ * The photo as a JPEG for the history store, started as soon as the photo loads: Chrome encodes
+ * toBlob in idle time, which KataGo can starve for seconds. Null once stored (it never changes,
+ * so it's written once).
+ */
+let photoJpeg: Promise<Blob> | null = null;
+/** History writes, chained so they land in order and the list can wait for them. */
+let saves: Promise<void> = Promise.resolve();
 let blackName = "";
 let whiteName = "";
 let historyOpen = false;
@@ -88,7 +95,7 @@ async function decodePhoto(file: Blob) {
 /** Forgets the history entry and names, for a new photo or Clear. */
 function resetGame() {
   gameId = null;
-  photoSaved = false;
+  photoJpeg = null;
   blackName = whiteName = "";
   $("names-form").hidden = true;
   restoreKomi();
@@ -97,6 +104,8 @@ function resetGame() {
 async function loadPhoto(file: File) {
   photo = await decodePhoto(file);
   resetGame();
+  photoJpeg = canvasToJpeg(photo.bitmap);
+  photoJpeg.catch(() => {}); // reported by persistGame if the board is ever scored
 
   showStartMessage("Reading the board…");
   await nextFrame();
@@ -324,8 +333,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("#steps button")) {
 // History
 
 /** Saves the current board to its history entry (creating it on the first score). */
-async function persistGame() {
-  if (!photo || !grid || !board) return;
+function persistGame(): Promise<void> {
+  if (!photo || !grid || !board) return saves;
   if (!gameId) {
     gameId = newGameId();
     gameCreatedAt = Date.now();
@@ -344,15 +353,17 @@ async function persistGame() {
     blackName,
     whiteName,
   };
-  const bitmap = photo.bitmap;
-  try {
-    const blob = photoSaved ? undefined : await canvasToJpeg(bitmap);
-    await saveGame(game, blob);
-    photoSaved = true;
-    void navigator.storage?.persist?.().catch(() => {});
-  } catch (e) {
-    console.error("Couldn't save to history", e);
-  }
+  const jpeg = photoJpeg;
+  saves = saves.then(async () => {
+    try {
+      await saveGame(game, jpeg ? await jpeg : undefined);
+      if (photoJpeg === jpeg) photoJpeg = null; // stored; later saves skip it
+      void navigator.storage?.persist?.().catch(() => {});
+    } catch (e) {
+      console.error("Couldn't save to history", e);
+    }
+  });
+  return saves;
 }
 
 function canvasToJpeg(c: HTMLCanvasElement): Promise<Blob> {
@@ -374,7 +385,7 @@ async function openGame(g: SavedGame) {
   suggestion = null;
   gameId = g.id;
   gameCreatedAt = g.createdAt;
-  photoSaved = true;
+  photoJpeg = null; // already stored
   blackName = g.blackName;
   whiteName = g.whiteName;
   $("names-form").hidden = true;
@@ -401,8 +412,11 @@ async function showHistory() {
   historyOpen = true;
   refresh();
   window.scrollTo({ top: 0 });
+  $("history-list").replaceChildren();
+  $("history-empty").hidden = true;
   let games: SavedGame[];
   try {
+    await saves; // a game scored just before Exit may still be writing
     games = await listGames();
   } catch (e) {
     console.error("Couldn't read history", e);
@@ -437,7 +451,37 @@ function historyEntry(g: SavedGame): HTMLLIElement {
   const btn = document.createElement("button");
   btn.className = "history-entry";
   btn.append(svg, text);
+  // Press and hold asks to delete; the click that ends a long press doesn't open the game.
+  let holdTimer = 0;
+  let held = false;
+  let start: Pt = { x: 0, y: 0 };
+  const cancelHold = () => clearTimeout(holdTimer);
+  btn.addEventListener("pointerdown", (ev) => {
+    held = false;
+    start = { x: ev.clientX, y: ev.clientY };
+    cancelHold();
+    holdTimer = window.setTimeout(() => {
+      held = true;
+      confirmDelete(g);
+    }, LONG_PRESS_MS);
+  });
+  btn.addEventListener("pointermove", (ev) => {
+    if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) cancelHold(); // scrolling
+  });
+  for (const t of ["pointerup", "pointercancel", "pointerleave"]) btn.addEventListener(t, cancelHold);
+  // Android's long-press context menu, and right-click on desktop.
+  btn.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (held) return;
+    cancelHold();
+    held = true;
+    confirmDelete(g);
+  });
   btn.addEventListener("click", () => {
+    if (held) {
+      held = false;
+      return;
+    }
     openGame(g).catch((e) => {
       historyOpen = false;
       clearBoard();
@@ -447,6 +491,20 @@ function historyEntry(g: SavedGame): HTMLLIElement {
   const li = document.createElement("li");
   li.append(btn);
   return li;
+}
+
+function confirmDelete(g: SavedGame) {
+  const dialog = $<HTMLDialogElement>("delete-dialog");
+  if (dialog.open) return;
+  $("delete-desc").textContent = [formatDate(g.createdAt), matchup(g.blackName, g.whiteName)].filter(Boolean).join(", ");
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue !== "delete") return;
+    deleteGame(g.id)
+      .catch((e) => console.error("Couldn't delete from history", e))
+      .finally(() => void showHistory());
+  };
+  dialog.showModal();
 }
 
 $("history-btn").addEventListener("click", () => void showHistory());
@@ -692,7 +750,7 @@ komiInput.addEventListener("input", () => {
 // the old grid's corners may be wrong.
 sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, UserPen, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, Trash2, UserPen, X } });
 refresh();
 
 // Warm KataGo up in the background so the first photo doesn't wait for the model.
