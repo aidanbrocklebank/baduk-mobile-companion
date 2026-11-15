@@ -1,4 +1,5 @@
 import "./style.css";
+import { registerPlugin } from "@capacitor/core";
 import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { pointFromEvent, renderDiagram } from "./diagram";
@@ -655,8 +656,26 @@ for (const id of ["camera-input", "file-input"]) {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (file) loadPhoto(file).catch((e) => showStartMessage(`Couldn't load that photo: ${(e as Error).message}`));
+    if (!file) return;
+    loadPhoto(file)
+      .catch((e) => showStartMessage(`Couldn't load that photo: ${(e as Error).message}`))
+      .finally(moveCapturesToGallery);
   });
+}
+
+/** Android app's native side (android/.../CameraCapturesPlugin.java). */
+const CameraCaptures = registerPlugin<{ moveToGallery(): Promise<{ moved: number }> }>("CameraCaptures");
+
+/**
+ * In the Android app, a camera shot is left as a temp file in the app's private folder. Once
+ * the photo has been read, move it into the phone's gallery. Either input can produce one,
+ * since Android's file chooser also offers the camera.
+ */
+function moveCapturesToGallery() {
+  if (!isNativeApp()) return;
+  CameraCaptures.moveToGallery()
+    .then(({ moved }) => moved && console.info(`Moved ${moved} camera photo(s) to the gallery`))
+    .catch((e) => console.error("Couldn't move camera photos to the gallery", e));
 }
 
 komiInput.addEventListener("input", () => {

@@ -153,3 +153,20 @@ implemented yet.
 - kaya-go on Hugging Face: ONNX KataGo models (b28 only, very large) and "moku" RT-DETR Go board
   detectors (AGPL, not used).
 - KifuCam (open-source Android) and various commercial scan features.
+
+## Camera photos in the Android app (`CameraCapturesPlugin.java`)
+
+- With `<input capture>`, Capacitor's `BridgeWebChromeClient` has the camera app write the photo
+  to a temp file (`JPEG_<date>_<time>_<n>.jpg`) in `getExternalFilesDir(DIRECTORY_PICTURES)`
+  and never deletes it. Left alone, every shot piled up there at full size, out of the gallery.
+- A local Capacitor plugin (`CameraCaptures`, registered in `MainActivity`) has
+  `moveToGallery()`. It copies every `.jpg` in that folder into MediaStore under
+  `Pictures/Go Photo Scorer` (named `IMG_<date>_<time>.jpg`, with `DATE_TAKEN` from the file
+  time), then deletes the temp file. Empty files (cancelled captures) are just deleted, and a
+  failed copy keeps its file for the next call.
+- JS calls it after `loadPhoto` settles, for both inputs (Android's chooser can offer the camera
+  for the gallery input too). It has to wait until then because the WebView reads the picked
+  file through its content URI, so deleting it any earlier would break the read.
+- Scoped MediaStore inserts need no permission on API 29+. Below that the call does nothing and
+  the files stay put (minSdk is 24, but the target phone is far newer).
+- The browser version can't do this. Chrome handles the camera itself and doesn't keep a copy.
