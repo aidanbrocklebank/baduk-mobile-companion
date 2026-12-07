@@ -1,8 +1,9 @@
-# Go Photo Scorer
+# Go Companion (repo: go-photo-scorer)
 
 A web app that takes a photo of a physical Go board, reads it into a logical board, has KataGo
 suggest dead stones, and scores it with Chinese (area) rules. It's for use on a phone (Pixel 8a)
-at the end of a real game.
+at the end of a real game. It also has a two-player Go clock (main time + byo-yomi) for
+over-the-board play.
 
 Most of the coding here is done by Claude. Keep this file short and current: it's the entry point
 for future sessions. Put the in-depth material in `TECH.md`.
@@ -36,6 +37,7 @@ for future sessions. Put the in-depth material in `TECH.md`.
 - `src/katago.ts`: KataGo input encoding, ownership inference and dead-stone suggestions.
 - `src/board.ts`: board model, groups and area scoring.
 - `src/main.ts`, `src/diagram.ts`, `src/style.css`, `index.html`: UI.
+- `src/clock.ts` (DOM-free timing) and `src/clock-ui.ts` (full-screen overlay): Go clock.
 - `tools/`: Node harnesses (`run-samples.ts`, `check-katago.ts`).
 - `samples/`: test photos plus `<name>.txt` ground-truth boards (rows from the far edge, `.BW`).
 - `model-build/`: `export_onnx.py` (checkpoint -> ONNX) and `check_onnx.py` (checks it against

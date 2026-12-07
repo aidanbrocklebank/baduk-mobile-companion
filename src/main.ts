@@ -1,7 +1,8 @@
 import "./style.css";
 import { registerPlugin } from "@capacitor/core";
-import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, Trash2, UserPen, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
+import { openClock } from "./clock-ui";
 import { pointFromEvent, renderDiagram } from "./diagram";
 import { deleteGame, listGames, loadPhotoBlob, newGameId, saveGame, type SavedGame } from "./history";
 import { applyH, type Pt } from "./geometry";
@@ -59,6 +60,7 @@ let saves: Promise<void> = Promise.resolve();
 let blackName = "";
 let whiteName = "";
 let historyOpen = false;
+let clockConfigOpen = false;
 
 function komi(): number {
   const v = parseFloat(komiInput.value);
@@ -513,6 +515,47 @@ $("history-close").addEventListener("click", () => {
   refresh();
 });
 
+// ---------------------------------------------------------------------------------------------
+// Go clock settings (the clock itself is in clock-ui.ts)
+
+const clockMainInput = $<HTMLInputElement>("clock-main");
+const clockByoInput = $<HTMLInputElement>("clock-byo");
+
+function showClockConfig() {
+  let saved: { main: number; byo: number } = { main: 10, byo: 30 };
+  try {
+    saved = { ...saved, ...JSON.parse(localStorage.getItem("clock") ?? "{}") };
+  } catch {
+    // storage unavailable or corrupt: keep the defaults
+  }
+  clockMainInput.value = String(saved.main);
+  clockByoInput.value = String(saved.byo);
+  $("clock-error").hidden = true;
+  clockConfigOpen = true;
+  refresh();
+  window.scrollTo({ top: 0 });
+}
+
+$("clock-btn").addEventListener("click", showClockConfig);
+$("clock-config-close").addEventListener("click", () => {
+  clockConfigOpen = false;
+  refresh();
+});
+$("clock-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const main = Math.max(0, parseFloat(clockMainInput.value) || 0);
+  const byo = Math.max(0, parseFloat(clockByoInput.value) || 0);
+  $("clock-error").hidden = main + byo > 0;
+  if (main + byo <= 0) return;
+  try {
+    localStorage.setItem("clock", JSON.stringify({ main, byo }));
+  } catch {
+    // ignore
+  }
+  (document.activeElement as HTMLElement | null)?.blur(); // drop the keyboard
+  openClock(main * 60_000, byo * 1000, () => {});
+});
+
 $("names-btn").addEventListener("click", () => {
   $<HTMLInputElement>("name-black").value = blackName;
   $<HTMLInputElement>("name-white").value = whiteName;
@@ -650,10 +693,12 @@ function instructions(): string {
 
 function refresh() {
   const loaded = board !== null;
-  $("start").hidden = loaded || historyOpen;
+  const home = !loaded && !historyOpen && !clockConfigOpen;
+  $("start").hidden = !home;
   $("history").hidden = !historyOpen;
-  $("history-btn").hidden = loaded || historyOpen;
-  document.querySelector<HTMLElement>(".settings")!.hidden = historyOpen;
+  $("clock-config").hidden = !clockConfigOpen;
+  $("history-btn").hidden = !home;
+  document.querySelector<HTMLElement>(".settings")!.hidden = historyOpen || clockConfigOpen;
   $("clear").hidden = !loaded;
   for (const id of ["steps", "board-section"]) $(id).hidden = !loaded;
   $("photo-section").hidden = !loaded || stage !== 1;
@@ -750,7 +795,7 @@ komiInput.addEventListener("input", () => {
 // the old grid's corners may be wrong.
 sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, RefreshCw, Trash2, UserPen, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
 refresh();
 
 // Warm KataGo up in the background so the first photo doesn't wait for the model.

@@ -15,6 +15,7 @@
   --topbar-line: #6b5a48; /* subtle outline on the --ink top bar: --ink lifted toward --muted */
   --danger: #b3261e; /* destructive buttons: deeper and redder than --accent, darker than --warn */
   --scrim: rgba(43, 33, 24, 0.5); /* behind modals: --ink at half opacity */
+  --clock-idle: #d9cfbf; /* waiting player's clock half: a shade darker than --line */
 }
 
 * {
@@ -508,4 +509,150 @@ main {
   background: var(--danger);
   border-color: var(--danger);
   color: var(--accent-ink);
+}
+
+/* Home screen's Go Clock button: spans both columns, a strip rather than a square. */
+.big-btn.wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  aspect-ratio: auto;
+  padding: 1rem;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.big-btn.wide svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.clock-config {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.clock-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.clock-form label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.clock-form input {
+  font: inherit;
+  width: 5rem;
+  margin-right: 0.35rem;
+  padding: 0.3rem 0.45rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.4rem;
+  text-align: right;
+}
+
+.clock-form .btn.wide {
+  margin-top: 0;
+}
+
+.clock-error {
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Full-screen clock: two player halves facing each other with a control strip between. */
+.clock {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  background: var(--ink);
+}
+
+.clock-half {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 0;
+  background: var(--clock-idle);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: env(safe-area-inset-bottom, 0rem);
+}
+
+/* The far player reads their clock from the other side of the board. */
+.clock-half.top {
+  transform: rotate(180deg);
+  padding-bottom: env(safe-area-inset-top, 0rem);
+}
+
+.clock-half.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.clock.paused .clock-half.active {
+  opacity: 0.55;
+}
+
+.clock-half.flagged {
+  background: var(--danger);
+  color: var(--accent-ink);
+}
+
+.clock-time {
+  font-size: 5.5rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-sub {
+  min-height: 1.45em;
+  font-size: 1.1rem;
+}
+
+.clock-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 0.5rem 1rem;
+}
+
+.clock-strip .btn {
+  padding: 0.6rem 1.1rem;
+  background: transparent;
+  border-color: var(--topbar-line);
+  color: var(--bg);
+}
+
+.clock-strip .btn svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Exit sits apart from the clock controls, at the strip's left edge. */
+#clock-exit {
+  position: absolute;
+  left: 1rem;
+}
+
+/* Fixed-width unit after each clock setting, so the inputs line up. */
+.clock-form .unit {
+  display: inline-block;
+  width: 2rem;
 }

@@ -1,7 +1,8 @@
-# Go Photo Scorer
+# Go Companion
 
 Photograph a finished Go game on a physical board. The app reads the stones, has KataGo suggest
-which groups are dead, and counts the result with Chinese (area) scoring.
+which groups are dead, and counts the result with Chinese (area) scoring. It also has a Go clock
+for over-the-board play.
 
 Everything runs in the browser. The KataGo network runs locally through onnxruntime-web, so no
 server is needed beyond the static files.
@@ -73,6 +74,20 @@ start screen, lists them newest first, each with a small picture of the scored b
 time, and the player names if you added them. Tap one to reopen its score page; you can step back
 to fix the stones or dead stones, and the saved game is updated when you reach the score again.
 Press and hold an entry to delete it from the history (you are asked to confirm first).
+
+### Go Clock
+
+**Go Clock** on the start screen opens the clock settings: main time in minutes and byo-yomi in
+seconds (default 10 minutes and 30 seconds; both players always get the same). Once a player's
+main time runs out, they get the byo-yomi time for each move, refilled after every move; 0 means
+none. The last settings are remembered.
+
+Put the phone between the players. Each half of the screen is one player's clock, with the far
+half shown upside down. To start, the player who moves second (White) taps their half, which
+starts Black's clock. After that, tap your own half when you've played to start your opponent's
+clock. The strip in the middle has **Pause** and **Reset** (asks first), plus **✕** to leave
+(also asks first if a game is in progress). A clock that runs out turns red and says
+"Out of time". The screen stays on while the clock is open.
 
 ## Testing against sample photos
 

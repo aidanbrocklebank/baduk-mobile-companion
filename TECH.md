@@ -126,6 +126,26 @@ implemented yet.
 - On the photo canvas, dragging a corner refits the grid with `gridFromCorners` and re-reads on
   pointer-up.
 
+## Go clock (`src/clock.ts`, `src/clock-ui.ts`)
+
+- `GoClock` is DOM-free timing over a caller-supplied `now` (`performance.now()`). Time is
+  charged on `tick`, which the UI calls every animation frame, and on each press. Main time is
+  used first, and any overflow in the same tick goes into byo-yomi. Byo-yomi is a single
+  period that refills when the player ends their turn after main time is gone. Using it up
+  flags the player and stops the clock. With byo-yomi 0 that's sudden death.
+- Before the first tap, either half starts the *other* player's clock, as on a chess clock. After
+  that only the running player's half responds. Taps are on `pointerdown` so a turn ends the
+  instant the screen is touched.
+- The clock is a fixed full-screen overlay (`#clock`), drawn over the top bar. Player 0 is the
+  bottom half and player 1 the top half, which is rotated 180°. Settings live in
+  `localStorage.clock` as `{main: minutes, byo: seconds}`. The config screen is a main.ts view
+  (`clockConfigOpen` in `refresh`), and leaving the clock returns to it.
+- A Screen Wake Lock is held while the clock is open, and taken again on `visibilitychange`
+  because the browser drops it whenever the page is hidden. It's best-effort, since it needs a
+  secure context, so plain-http LAN testing won't get one.
+- `#confirm-dialog` is a generic confirmation modal (`askConfirm` in clock-ui.ts) used by
+  Reset and Leave.
+
 ## History (`src/history.ts`)
 
 - IndexedDB database `go-photo-scorer`. Store `games` holds the small records (size, grid `H`,

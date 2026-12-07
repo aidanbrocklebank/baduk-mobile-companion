@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2b2118" />
-    <title>Go Photo Scorer</title>
+    <title>Go Companion</title>
   </head>
   <body>
     <header class="topbar">
-      <h1>Go Photo Scorer</h1>
+      <h1>Go Companion</h1>
       <button id="clear" class="btn" hidden><i data-lucide="x"></i><span>Exit</span></button>
     </header>
 
@@ -34,6 +34,21 @@
           <input id="file-input" type="file" accept="image/*" hidden />
         </label>
         <p id="start-msg" class="start-msg" hidden></p>
+        <button id="clock-btn" class="big-btn wide"><i data-lucide="timer"></i><span>Go Clock</span></button>
+      </section>
+
+      <section id="clock-config" class="clock-config" hidden>
+        <div class="history-head">
+          <button id="clock-config-close" class="btn"><i data-lucide="arrow-left"></i><span>Back</span></button>
+          <h2>Go Clock</h2>
+        </div>
+        <form id="clock-form" class="card clock-form">
+          <label>Main time <span><input id="clock-main" type="number" min="0" step="1" inputmode="numeric" required /><span class="unit">min</span></span></label>
+          <label>Byo-yomi <span><input id="clock-byo" type="number" min="0" step="1" inputmode="numeric" required /><span class="unit">sec</span></span></label>
+          <p class="hint">Both players get the same time. Once a player's main time runs out, they have the byo-yomi time for each move; 0 means none.</p>
+          <p id="clock-error" class="clock-error" hidden>Set some main time or byo-yomi.</p>
+          <button type="submit" class="btn primary wide"><i data-lucide="timer"></i><span>Start clock</span></button>
+        </form>
       </section>
 
       <section id="history" class="history" hidden>
@@ -98,6 +113,33 @@
         </div>
       </form>
     </dialog>
+
+    <dialog id="confirm-dialog" class="modal">
+      <form method="dialog">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-desc"></p>
+        <div class="modal-actions">
+          <button value="cancel" class="btn">Cancel</button>
+          <button id="confirm-ok" value="ok" class="btn danger"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="clock" class="clock" hidden>
+      <button id="clock-top" class="clock-half top" aria-label="Top player's clock">
+        <span class="clock-time"></span><span class="clock-sub"></span>
+      </button>
+      <div class="clock-strip">
+        <button id="clock-exit" class="btn" aria-label="Exit clock"><i data-lucide="x"></i></button>
+        <button id="clock-pause" class="btn" aria-label="Pause">
+          <span id="clock-pause-icon"><i data-lucide="pause"></i></span><span id="clock-play-icon" hidden><i data-lucide="play"></i></span>
+        </button>
+        <button id="clock-reset" class="btn" aria-label="Reset clock"><i data-lucide="rotate-ccw"></i></button>
+      </div>
+      <button id="clock-bottom" class="clock-half" aria-label="Bottom player's clock">
+        <span class="clock-time"></span><span class="clock-sub"></span>
+      </button>
+    </div>
 
     <button id="history-btn" class="history-btn" hidden><i data-lucide="history"></i><span>History</span></button>
 
