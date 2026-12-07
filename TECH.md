@@ -10,7 +10,7 @@ features → k-means) → editable `Board` → KataGo ownership → `suggestDead
 **Why classical CV rather than a vision LLM or a detector:** the grid is a very strong prior,
 and exact placement matters (one wrong stone changes the score). Multimodal LLMs drift by a
 row or column on full boards. An object detector would need training data we don't have yet.
-The classical pipeline read all 5 samples perfectly.
+The classical pipeline reads all 10 samples perfectly (5 of them 13×13).
 
 1. **Working image:** downscale to 800 px on the long side (box filter).
 2. **Rough quad, two ways, keep the better.**
@@ -20,7 +20,17 @@ The classical pipeline read all 5 samples perfectly.
      consistent set, rejecting stray lines (text, table edges). Near-duplicates are merged, and end
      lines separated by >1.8× the median gap are trimmed. The outermost lines give the grid quad,
      which is widened by 15% per side, because outer lines may be hidden under stones and the size
-     check needs to see a spacing past the edge. This handles boards on wooden tables, hands in
+     check needs to see a spacing past the edge.
+     *Missing lines on big boards:* rows packed with stones break up a line, so one family can
+     come back short (13 vertical lines but 8 or 9 horizontal on the Nov 23 and Dec 2 photos).
+     The quad then cuts the board off and a 9×9 fit wins. A board has as many lines across as
+     down, so when a family's evenly spaced run (all gaps within 1.5× of each other, no misses) has
+     more than 11 lines, which is the most a 9×9 grid plus both board edges can give, two
+     things happen. Sizes below run−2 are dropped (unless the user chose the size), and the
+     short family is also tried extended by the missing lines: all before, all after, or split.
+     Coverage picks among the quads. This is limited to long runs because on 9×9 boards the
+     extra quads let a fit slip onto a board edge (sample 1023), and because counting gaps in
+     a run made wood grain on a table look like 13 lines (sample 0921). This handles boards on wooden tables, hands in
      frame, and boards filling the frame (the 13×13 phone photos), all of which broke the colour
      approach.
    - *Wood colour (fallback):* HSV wood mask (hue 15–55°, sat 0.12–0.85, val ≥ 0.4). Then the
@@ -48,14 +58,22 @@ The classical pipeline read all 5 samples perfectly.
    homography (grid coords → image). Refit twice, dropping points more than 0.2 cell from the
    consensus.
 7. **Classification:** an ellipse of radius 0.3 cell around each intersection, sampled in the
-   working image. Features are the median V and median S. k-means with 3 clusters, seeded at
-   darkest / median-L-max-S / max(L−S). Sanity checks demote the black or white cluster if it
-   isn't clearly darker or less saturated than the board, which covers boards with no stones of
-   one colour. Confidence = (d2 − d1) / d2. Below 0.25 the point gets a red dashed ring in the UI.
+   working image. Features are median V and median *warmth*, R−B. k-means with 3 clusters,
+   seeded at darkest / median-L-max-warmth / max(L−warmth). Sanity checks demote the black or
+   white cluster if it isn't clearly darker or less warm than the board, which covers boards
+   with no stones of one colour. Warmth replaced HSV saturation. Glare on the wood drops its
+   saturation into the white stones' range (Dec 2 sample: empty at S≈30–45, white at S≈11–30),
+   but white stones are neutral to slightly blue (R−B ≈ −25…+20) while wood stays orange
+   (R−B ≥ 24), a wide gap in every sample. Saturation can't see that sign. Line contrast inside the
+   disc (an empty point has grid lines crossing it) was tried and overlaps too much. Confidence = (d2 − d1) / d2. Below 0.25 the point gets a red dashed ring in the UI.
 
 The Node tools load JPEGs through `tools/jpeg.ts`, which applies EXIF orientation as the browser
 does. Phone photos are stored sideways with an orientation tag, and ignoring it gives a rotated
 board.
+
+Known failures with no ground truth yet (in the phone's `Pictures/Go Photo Scorer` album):
+three real 9×9 photos from 10 Nov and 2 Dec get a misplaced grid. One is a pale board with a
+patterned border, shifted half a cell. The other two are squashed into part of the board.
 
 Stone height and perspective: the visible stone top sits a little "up" the image from its
 intersection. Sampling at the intersection itself was fine on all samples, even the very

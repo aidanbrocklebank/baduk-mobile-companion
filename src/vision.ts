@@ -8,7 +8,7 @@
 //     with a thin-dark-line filter, choosing the board size (9/13/19) that fits best.
 //  3. Refine each grid line individually, intersect them and fit the final homography from
 //     grid coordinates to image coordinates.
-//  4. Sample a disc at each intersection and cluster (lightness, saturation) into
+//  4. Sample a disc at each intersection and cluster (lightness, warmth) into
 //     black / white / empty.
 
 import { BLACK, EMPTY, WHITE, type Stone } from "./board";
@@ -260,24 +260,76 @@ function evenRun(lines: HoughLine[]): HoughLine[] {
   return best.length >= 4 ? best : [];
 }
 
-/** Rough grid outline in working-image pixels (TL, TR, BR, BL), from line detection. */
-function lineQuad(img: RGBAImage): Pt[] | null {
+/**
+ * Rough grid outlines in working-image pixels (TL, TR, BR, BL), from line detection. A board has
+ * as many lines across as down, so if one family found fewer lines than the other, its outer
+ * lines are probably hidden (rows packed with stones break up a line). Then outlines extended
+ * by the missing lines are offered too: all on one side, all on the other, or split, since
+ * which side they're on isn't known. The caller keeps whichever fits the photo best.
+ *
+ * `minLines` is the longest evenly spaced run found with no gaps, a lower bound on the board
+ * size once it's past what board edges can add to a 9×9 grid. Only then are extended outlines
+ * tried: on a 9×9 board the plain outline is enough, and the extra outlines give its fit more
+ * chances to slip onto a board edge.
+ */
+function lineQuads(img: RGBAImage): { quads: Pt[][]; minLines: number } {
   const { width: w, height: h, data } = img;
   const gray = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
   const vLines = gridLines(houghFamily(thinLines(gray, w, h, true), w, h, true));
   const hLines = gridLines(houghFamily(thinLines(gray, w, h, false), w, h, false));
-  if (vLines.length < 4 || hLines.length < 4) return null;
+  if (vLines.length < 4 || hLines.length < 4) return { quads: [], minLines: 0 };
   const cx = w / 2, cy = h / 2;
   // vertical: x = a + b (y - cy); horizontal: y = a + b (x - cx)
   const meet = (v: HoughLine, hz: HoughLine): Pt => {
-    // x = v.a + v.b (y - cy), y = hz.a + hz.b (x - cx)
     const x = (v.a + v.b * (hz.a - hz.b * cx - cy)) / (1 - v.b * hz.b);
     return { x, y: hz.a + hz.b * (x - cx) };
   };
-  const [l, r] = [vLines[0], vLines[vLines.length - 1]];
-  const [t, bt] = [hLines[0], hLines[hLines.length - 1]];
-  return [meet(l, t), meet(r, t), meet(r, bt), meet(l, bt)];
+  const quad = (l: HoughLine, r: HoughLine, t: HoughLine, bt: HoughLine) => [meet(l, t), meet(r, t), meet(r, bt), meet(l, bt)];
+  const ends = (f: HoughLine[]): [HoughLine, HoughLine] => [f[0], f[f.length - 1]];
+  const quads = [quad(...ends(vLines), ...ends(hLines))];
+  const minLines = Math.max(runLength(vLines), runLength(hLines));
+  const short = runLength(vLines) < runLength(hLines) ? vLines : hLines;
+  const missing = minLines - short.length;
+  if (minLines > MAX_LINES_9 && missing > 0) {
+    const splits = new Set([0, Math.round(missing / 2), missing]);
+    for (const before of splits) {
+      const [lo, hi] = extendFamily(short, before, missing - before);
+      quads.push(short === vLines ? quad(lo, hi, ...ends(hLines)) : quad(...ends(vLines), lo, hi));
+    }
+  }
+  return { quads, minLines };
+}
+
+/** The most lines a 9×9 board can show as one evenly spaced run: its 9 plus both board edges. */
+const MAX_LINES_9 = 11;
+
+/**
+ * Lines in a family when they're all evenly spaced, else 0. Spacing drifts a little with
+ * perspective; a big gap means a line was missed or the run is wood grain rather than a grid
+ * (as on a heavily grained table), and then it says nothing about the board size.
+ */
+function runLength(f: HoughLine[]): number {
+  const gaps = f.slice(1).map((l, i) => l.a - f[i].a);
+  return Math.max(...gaps) < 1.5 * Math.min(...gaps) ? f.length : 0;
+}
+
+/**
+ * The outermost lines of a family after adding `before` and `after` evenly spaced lines past its
+ * ends. Slopes follow the family's shared vanishing point (slope linear in position).
+ */
+function extendFamily(f: HoughLine[], before: number, after: number): [HoughLine, HoughLine] {
+  const n = f.length;
+  const spacing = (f[n - 1].a - f[0].a) / (n - 1);
+  const ma = f.reduce((t, l) => t + l.a, 0) / n, mb = f.reduce((t, l) => t + l.b, 0) / n;
+  let sab = 0, saa = 0;
+  for (const l of f) {
+    sab += (l.a - ma) * (l.b - mb);
+    saa += (l.a - ma) ** 2;
+  }
+  const k = saa ? sab / saa : 0;
+  const at = (a: number): HoughLine => ({ a, b: mb + k * (a - ma), votes: 0 });
+  return [at(f[0].a - before * spacing), at(f[n - 1].a + after * spacing)];
 }
 
 /** Grows a grid quad outward by `m` of its size on every side (perspective-correct). */
@@ -527,8 +579,11 @@ export function detectGrid(img: RGBAImage, sizes = BOARD_SIZES): Detection | nul
   const quads: Pt[][] = [];
   // The line-based quad hugs the detected grid lines, so widen it: the outermost lines may have
   // been missed under stones, and the size check needs to see a spacing beyond the grid.
-  const lines = lineQuad(work.img);
-  if (lines) quads.push(expandQuad(lines, 0.15));
+  const lines = lineQuads(work.img);
+  for (const q of lines.quads) quads.push(expandQuad(q, 0.15));
+  // A run of more lines than a 9×9 board can show rules it out (unless the user chose 9×9).
+  const possible = sizes.filter((n) => n >= lines.minLines - 2);
+  if (lines.minLines > MAX_LINES_9 && sizes.length > 1 && possible.length) sizes = possible;
   const wood = boardQuad(work.img);
   if (wood) quads.push(wood);
   let best: { det: Detection; coverage: number } | null = null;
@@ -604,7 +659,12 @@ export interface Classification {
 
 interface Feat {
   l: number; // median lightness 0..255
-  s: number; // median saturation 0..255
+  /**
+   * Median warmth, red minus blue (-255..255). Wood is orange, white stones are neutral or
+   * slightly blue. Unlike saturation, it keeps that sign, and it doesn't fade where glare
+   * brightens the wood (a lit patch of empty board was read as white stones).
+   */
+  w: number;
 }
 
 function median(a: number[]): number {
@@ -625,7 +685,7 @@ function pointFeatures(img: RGBAImage, grid: GridFit, scale: number): Feat[] {
       const ax = sub(right, c).map((v) => (v * 0.6) / scale);
       const ay = sub(down, c).map((v) => (v * 0.6) / scale);
       const cx = c.x / scale, cy = c.y / scale;
-      const ls: number[] = [], ss: number[] = [];
+      const ls: number[] = [], ws: number[] = [];
       const K = 7;
       for (let u = -K; u <= K; u++) {
         for (let v = -K; v <= K; v++) {
@@ -634,12 +694,12 @@ function pointFeatures(img: RGBAImage, grid: GridFit, scale: number): Feat[] {
           const y = Math.round(cy + (ax[1] * u + ay[1] * v) / K);
           if (x < 0 || y < 0 || x >= img.width || y >= img.height) continue;
           const k = (y * img.width + x) * 4;
-          const [, s, val] = hsv(img.data[k], img.data[k + 1], img.data[k + 2]);
+          const [, , val] = hsv(img.data[k], img.data[k + 1], img.data[k + 2]);
           ls.push(val * 255);
-          ss.push(s * 255);
+          ws.push(img.data[k] - img.data[k + 2]);
         }
       }
-      feats.push({ l: median(ls), s: median(ss) });
+      feats.push({ l: median(ls), w: median(ws) });
     }
   }
   return feats;
@@ -653,10 +713,10 @@ export function classify(img: RGBAImage, grid: GridFit): Classification {
   const byL = feats.slice().sort((a, b) => a.l - b.l);
   const centres: Feat[] = [
     byL[0],
-    { l: median(feats.map((f) => f.l)), s: Math.max(...feats.map((f) => f.s)) },
-    feats.reduce((a, b) => (b.l - b.s > a.l - a.s ? b : a)),
+    { l: median(feats.map((f) => f.l)), w: Math.max(...feats.map((f) => f.w)) },
+    feats.reduce((a, b) => (b.l - b.w > a.l - a.w ? b : a)),
   ].map((f) => ({ ...f }));
-  const dist = (f: Feat, c: Feat) => Math.hypot(f.l - c.l, (f.s - c.s) * 1.5);
+  const dist = (f: Feat, c: Feat) => Math.hypot(f.l - c.l, (f.w - c.w) * 1.5);
   let assign = new Array<number>(feats.length).fill(1);
   for (let iter = 0; iter < 20; iter++) {
     assign = feats.map((f) => {
@@ -666,15 +726,15 @@ export function classify(img: RGBAImage, grid: GridFit): Classification {
     });
     for (let c = 0; c < 3; c++) {
       const members = feats.filter((_, i) => assign[i] === c);
-      if (members.length) centres[c] = { l: median(members.map((f) => f.l)), s: median(members.map((f) => f.s)) };
+      if (members.length) centres[c] = { l: median(members.map((f) => f.l)), w: median(members.map((f) => f.w)) };
     }
   }
 
   // Sanity: a "black" cluster must be clearly darker than the board, a "white" cluster clearly
-  // less saturated (handles boards with no stones of one colour).
+  // less warm (handles boards with no stones of one colour).
   const board = centres[1];
   const blackOk = centres[0].l < board.l - 60;
-  const whiteOk = centres[2].s < board.s - 20 && centres[2].l > centres[0].l + 60;
+  const whiteOk = centres[2].w < board.w - 20 && centres[2].l > centres[0].l + 60;
 
   const stones: Stone[] = [];
   const confidence: number[] = [];
