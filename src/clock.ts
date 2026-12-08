@@ -27,6 +27,12 @@ export class GoClock {
   private used: [number, number] = [0, 0];
   /** The players agreed the game is over (see `end`). */
   ended = false;
+  /**
+   * Byo-yomi periods started over the game, both players: main time running out, then each
+   * new period. Watched by the UI to announce them. A move refilling the current period
+   * isn't a new one, nor is the first period of a game with no main time.
+   */
+  periodStarts = 0;
   /** Whose clock is running (or would run, while paused); null before the first tap. */
   active: Player | null = null;
   paused = false;
@@ -63,6 +69,7 @@ export class GoClock {
     const fromMain = Math.min(dt, this.main[p]);
     this.main[p] -= fromMain;
     dt -= fromMain;
+    if (fromMain > 0 && this.main[p] <= 0 && this.byoMs > 0) this.periodStarts++;
     if (dt <= 0) return;
     this.byo[p] -= dt;
     // A frame can only overrun by milliseconds, but a long pause in the page (the phone
@@ -70,6 +77,7 @@ export class GoClock {
     while (this.byo[p] <= 0 && this.periods[p] > 0 && this.byoMs > 0) {
       this.periods[p]--;
       this.byo[p] += this.byoMs;
+      this.periodStarts++;
     }
     if (this.byo[p] <= 0) {
       this.used[p] += this.byo[p]; // the overrun past zero wasn't time they had

@@ -169,6 +169,12 @@ implemented yet.
   neither can be hit by accident mid-game. It pauses, then asks; Yes calls `GoClock.end`
   (`ended`, part of `finished`). `GoClock` adds every charged ms to the player's `used` total
   (minus any overrun past zero when flagged), shown under each half once `finished`.
+- Byo-yomi announcements: `GoClock.periodStarts` counts period starts (main time running out
+  when there is byo-yomi, then each rollover). A move refilling the period doesn't count, and
+  neither does the first period of a game with no main time. `render` speaks once per
+  increase. The WebView has no `speechSynthesis`, so the app uses `SpeechPlugin.java`
+  (Android `TextToSpeech`; the manifest's `<queries>` needs `TTS_SERVICE` or the engine can't be
+  bound on Android 11+). It tries Japanese "秒読み" first, then English "byo yomi".
 - `#confirm-dialog` is a generic confirmation modal (`askConfirm` in clock-ui.ts) used by
   Reset and Leave. All `dialog.modal`s close as "cancel" on a backdrop tap (main.ts). A click on
   the backdrop has the dialog itself as its target, so it's told apart from the dialog's own

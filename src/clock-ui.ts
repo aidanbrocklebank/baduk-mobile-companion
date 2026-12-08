@@ -10,10 +10,13 @@ let clock: GoClock | null = null;
 let frame = 0;
 let onExit: () => void = () => {};
 let wakeLock: { release(): Promise<void> } | null = null;
+/** `clock.periodStarts` already announced. */
+let announced = 0;
 
 /** Opens the full-screen clock with fresh times; `exit` runs when the user leaves it. */
 export function openClock(mainMs: number, byoMs: number, byoPeriods: number, exit: () => void) {
   clock = new GoClock(mainMs, byoMs, byoPeriods);
+  announced = 0;
   onExit = exit;
   $("clock").hidden = false;
   void keepAwake();
@@ -53,6 +56,10 @@ function loop() {
 function render() {
   if (!clock) return;
   clock.tick(performance.now());
+  if (clock.periodStarts > announced) {
+    announced = clock.periodStarts;
+    void announceByoyomi();
+  }
   for (const p of [0, 1] as Player[]) {
     const half = halves[p];
     const v = clock.view(p);
@@ -87,6 +94,39 @@ function render() {
   $("clock-full-icon").hidden = fullscreen;
   $("clock-unfull-icon").hidden = !fullscreen;
   $("clock-fullscreen").setAttribute("aria-label", fullscreen ? "Exit fullscreen" : "Fullscreen");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Spoken "byo-yomi" when a player enters a new period. Japanese "秒読み" is the real word, so a
+// Japanese voice is tried first, then an English one spelt to come out close. The Android app
+// uses the phone's text-to-speech (SpeechPlugin.java), since its WebView has no
+// speechSynthesis; a browser uses speechSynthesis.
+
+const Speech = registerPlugin<{ speak(opts: { text: string; lang: string }): Promise<void> }>("Speech");
+const SAY = [
+  { text: "秒読み", lang: "ja-JP" },
+  { text: "byo yomi", lang: "en-GB" },
+];
+
+async function announceByoyomi() {
+  if (isNativeApp()) {
+    for (const s of SAY) {
+      try {
+        await Speech.speak(s);
+        return;
+      } catch {
+        // no voice for that language (or the engine isn't up yet): try the next
+      }
+    }
+    console.info("Couldn't announce byo-yomi: no text-to-speech voice");
+  } else if ("speechSynthesis" in window) {
+    const voices = speechSynthesis.getVoices();
+    const s = SAY.find((x) => voices.some((v) => v.lang.replace("_", "-").startsWith(x.lang.slice(0, 2)))) ?? SAY[1];
+    const u = new SpeechSynthesisUtterance(s.text);
+    u.lang = s.lang;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -172,6 +212,7 @@ $("clock-reset").addEventListener("click", async () => {
   if (!clock?.started) return;
   if (!(await askConfirm("Reset the clock?", "Both clocks go back to their starting times.", "Reset"))) return;
   if (clock) clock = new GoClock(clock.mainMs, clock.byoMs, clock.byoPeriods);
+  announced = 0;
   render();
 });
 

@@ -92,7 +92,11 @@ clock. The strip in the middle has **Fullscreen** (hides the phone's status and 
 whether the game is complete, and **Yes** ends it (**No** leaves it paused). While paused or
 over, the left side has **✕** to leave (asks first if a game is in progress) and **Reset** (asks
 first) instead. When the game ends, by End game or by someone running out of time, each half
-shows that player's total time used, e.g. "total time: 23m 41s". Tap outside a question box to cancel it. A clock that runs out
+shows that player's total time used, e.g. "total time: 23m 41s".
+
+The phone says "byo-yomi" out loud whenever a player's main time runs out and whenever a new
+byo-yomi period starts. It uses the phone's text-to-speech at media volume, in a Japanese voice
+if one is installed, otherwise English. Tap outside a question box to cancel it. A clock that runs out
 turns red and says "out of time". The screen stays on while the clock is open.
 
 ## Testing against sample photos

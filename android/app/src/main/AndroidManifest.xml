@@ -36,10 +36,14 @@
     </application>
 
     <!-- Package visibility (Android 11+): without this, Capacitor's check for a camera app fails
-         and <input capture> falls back to the gallery picker. -->
+         and <input capture> falls back to the gallery picker. The text-to-speech engine has to be
+         visible too, for SpeechPlugin's byo-yomi announcements. -->
     <queries>
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
