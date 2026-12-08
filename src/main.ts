@@ -1,6 +1,6 @@
 import "./style.css";
 import { registerPlugin } from "@capacitor/core";
-import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { openClock } from "./clock-ui";
 import { pointFromEvent, renderDiagram } from "./diagram";
@@ -518,18 +518,32 @@ $("history-close").addEventListener("click", () => {
 // ---------------------------------------------------------------------------------------------
 // Go clock settings (the clock itself is in clock-ui.ts)
 
-const clockMainInput = $<HTMLInputElement>("clock-main");
-const clockByoInput = $<HTMLInputElement>("clock-byo");
+/** Clock settings, kept in localStorage between visits. */
+interface ClockSettings {
+  mainSec: number;
+  byoSec: number;
+  periods: number;
+}
+const CLOCK_DEFAULTS: ClockSettings = { mainSec: 10 * 60, byoSec: 30, periods: 0 };
+const clockInput = (id: string) => $<HTMLInputElement>(id);
+
+/** Whole non-negative number from an input (blank counts as 0). */
+function inputCount(id: string): number {
+  return Math.max(0, Math.floor(parseFloat(clockInput(id).value) || 0));
+}
 
 function showClockConfig() {
-  let saved: { main: number; byo: number } = { main: 10, byo: 30 };
+  let saved = CLOCK_DEFAULTS;
   try {
-    saved = { ...saved, ...JSON.parse(localStorage.getItem("clock") ?? "{}") };
+    saved = { ...saved, ...JSON.parse(localStorage.getItem("clock-settings") ?? "{}") };
   } catch {
     // storage unavailable or corrupt: keep the defaults
   }
-  clockMainInput.value = String(saved.main);
-  clockByoInput.value = String(saved.byo);
+  clockInput("clock-main-m").value = String(Math.floor(saved.mainSec / 60));
+  clockInput("clock-main-s").value = String(saved.mainSec % 60);
+  clockInput("clock-byo-m").value = String(Math.floor(saved.byoSec / 60));
+  clockInput("clock-byo-s").value = String(saved.byoSec % 60);
+  clockInput("clock-periods").value = String(saved.periods);
   $("clock-error").hidden = true;
   clockConfigOpen = true;
   refresh();
@@ -543,18 +557,31 @@ $("clock-config-close").addEventListener("click", () => {
 });
 $("clock-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
-  const main = Math.max(0, parseFloat(clockMainInput.value) || 0);
-  const byo = Math.max(0, parseFloat(clockByoInput.value) || 0);
-  $("clock-error").hidden = main + byo > 0;
-  if (main + byo <= 0) return;
+  const settings: ClockSettings = {
+    mainSec: inputCount("clock-main-m") * 60 + inputCount("clock-main-s"),
+    byoSec: inputCount("clock-byo-m") * 60 + inputCount("clock-byo-s"),
+    periods: inputCount("clock-periods"),
+  };
+  const empty = settings.mainSec + settings.byoSec <= 0;
+  $("clock-error").hidden = !empty;
+  if (empty) return;
   try {
-    localStorage.setItem("clock", JSON.stringify({ main, byo }));
+    localStorage.setItem("clock-settings", JSON.stringify(settings));
   } catch {
     // ignore
   }
   (document.activeElement as HTMLElement | null)?.blur(); // drop the keyboard
-  openClock(main * 60_000, byo * 1000, () => {});
+  openClock(settings.mainSec * 1000, settings.byoSec * 1000, settings.periods, () => {});
 });
+
+// A tap outside a modal (on its backdrop) cancels it, like its Cancel button.
+for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog.modal")) {
+  dialog.addEventListener("click", (ev) => {
+    const r = dialog.getBoundingClientRect();
+    const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+    if (ev.target === dialog && !inside) dialog.close("cancel");
+  });
+}
 
 $("names-btn").addEventListener("click", () => {
   $<HTMLInputElement>("name-black").value = blackName;
@@ -795,7 +822,7 @@ komiInput.addEventListener("input", () => {
 // the old grid's corners may be wrong.
 sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
 refresh();
 
 // Warm KataGo up in the background so the first photo doesn't wait for the model.

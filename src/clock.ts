@@ -1,6 +1,8 @@
 /**
  * Go clock timing: main time, then byo-yomi (a fixed allowance per move once main time is
- * used up, refilled after every move). DOM-free; times come from the caller's `now` (ms).
+ * used up, refilled after every move). Running out of a byo-yomi period uses up one of the
+ * extra periods, if any are left, and starts a fresh one; with none left the player is out of
+ * time. DOM-free; times come from the caller's `now` (ms).
  */
 
 export type Player = 0 | 1;
@@ -10,20 +12,24 @@ export interface PlayerView {
   phase: Phase;
   /** Time left in the current phase, ms (0 once flagged). */
   ms: number;
+  /** Extra byo-yomi periods still unused. */
+  periods: number;
 }
 
 export class GoClock {
   private main: [number, number];
   private byo: [number, number];
+  private periods: [number, number];
   private flagged: [boolean, boolean] = [false, false];
   /** Whose clock is running (or would run, while paused); null before the first tap. */
   active: Player | null = null;
   paused = false;
   private last = 0;
 
-  constructor(readonly mainMs: number, readonly byoMs: number) {
+  constructor(readonly mainMs: number, readonly byoMs: number, readonly extraPeriods = 0) {
     this.main = [mainMs, mainMs];
     this.byo = [byoMs, byoMs];
+    this.periods = [extraPeriods, extraPeriods];
   }
 
   get started(): boolean {
@@ -49,6 +55,12 @@ export class GoClock {
     dt -= fromMain;
     if (dt <= 0) return;
     this.byo[p] -= dt;
+    // A frame can only overrun by milliseconds, but a long pause in the page (the phone
+    // asleep) can use up several periods at once.
+    while (this.byo[p] <= 0 && this.periods[p] > 0 && this.byoMs > 0) {
+      this.periods[p]--;
+      this.byo[p] += this.byoMs;
+    }
     if (this.byo[p] <= 0) {
       this.byo[p] = 0;
       this.flagged[p] = true;
@@ -84,9 +96,10 @@ export class GoClock {
   }
 
   view(p: Player): PlayerView {
-    if (this.flagged[p]) return { phase: "flagged", ms: 0 };
-    if (this.main[p] > 0) return { phase: "main", ms: this.main[p] };
-    return { phase: "byo", ms: this.byo[p] };
+    const periods = this.periods[p];
+    if (this.flagged[p]) return { phase: "flagged", ms: 0, periods };
+    if (this.main[p] > 0) return { phase: "main", ms: this.main[p], periods };
+    return { phase: "byo", ms: this.byo[p], periods };
   }
 }
 

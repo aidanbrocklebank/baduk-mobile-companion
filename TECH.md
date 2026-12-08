@@ -148,21 +148,31 @@ implemented yet.
 
 - `GoClock` is DOM-free timing over a caller-supplied `now` (`performance.now()`). Time is
   charged on `tick`, which the UI calls every animation frame, and on each press. Main time is
-  used first, and any overflow in the same tick goes into byo-yomi. Byo-yomi is a single
-  period that refills when the player ends their turn after main time is gone. Using it up
-  flags the player and stops the clock. With byo-yomi 0 that's sudden death.
+  used first, and any overflow in the same tick goes into byo-yomi. Byo-yomi refills when the
+  player ends their turn after main time is gone. Using it up spends one of the extra periods,
+  if any are left, and starts a fresh one (in a loop, in case the page was asleep for several).
+  With none left, the player is flagged and the clock stops. With byo-yomi 0 that's sudden
+  death. Period counts appear under the time only when extra periods were set.
 - Before the first tap, either half starts the *other* player's clock, as on a chess clock. After
   that only the running player's half responds. Taps are on `pointerdown` so a turn ends the
   instant the screen is touched.
 - The clock is a fixed full-screen overlay (`#clock`), drawn over the top bar. Player 0 is the
   bottom half and player 1 the top half, which is rotated 180°. Settings live in
-  `localStorage.clock` as `{main: minutes, byo: seconds}`. The config screen is a main.ts view
+  `localStorage["clock-settings"]` as `{mainSec, byoSec, periods}`. The config screen is a main.ts view
   (`clockConfigOpen` in `refresh`), and leaving the clock returns to it.
 - A Screen Wake Lock is held while the clock is open, and taken again on `visibilitychange`
   because the browser drops it whenever the page is hidden. It's best-effort, since it needs a
   secure context, so plain-http LAN testing won't get one.
 - `#confirm-dialog` is a generic confirmation modal (`askConfirm` in clock-ui.ts) used by
-  Reset and Leave.
+  Reset and Leave. All `dialog.modal`s close as "cancel" on a backdrop tap (main.ts). A click on
+  the backdrop has the dialog itself as its target, so it's told apart from the dialog's own
+  padding by the dialog's bounding rect.
+- Fullscreen: in the Android app, `ImmersivePlugin.java` hides the system bars with
+  `WindowInsetsControllerCompat` (swipe shows them briefly). The WebView's Fullscreen API only
+  hides them for video. In a browser it uses the Fullscreen API. Leaving the clock leaves
+  fullscreen.
+- Buttons and the clock overlay have `user-select: none` and no touch callout, because a tap
+  or hold on Android was selecting their text.
 
 ## History (`src/history.ts`)
 

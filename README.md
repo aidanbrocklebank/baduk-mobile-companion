@@ -77,17 +77,20 @@ Press and hold an entry to delete it from the history (you are asked to confirm 
 
 ### Go Clock
 
-**Go Clock** on the start screen opens the clock settings: main time in minutes and byo-yomi in
-seconds (default 10 minutes and 30 seconds; both players always get the same). Once a player's
-main time runs out, they get the byo-yomi time for each move, refilled after every move; 0 means
-none. The last settings are remembered.
+**Go Clock** on the start screen opens the clock settings: main time and byo-yomi, each in
+minutes and seconds (default 10 minutes and 30 seconds), and extra byo-yomi periods (default 0).
+Both players always get the same. Once a player's main time runs out, they get the byo-yomi time
+for each move, refilled after every move; 0 means none. If a move takes longer than that, an extra
+period is used up and the byo-yomi starts again; with none left, the player is out of time. The
+last settings are remembered.
 
 Put the phone between the players. Each half of the screen is one player's clock, with the far
 half shown upside down. To start, the player who moves second (White) taps their half, which
 starts Black's clock. After that, tap your own half when you've played to start your opponent's
-clock. The strip in the middle has **Pause** and **Reset** (asks first), plus **✕** to leave
-(also asks first if a game is in progress). A clock that runs out turns red and says
-"Out of time". The screen stays on while the clock is open.
+clock. The strip in the middle has **✕** to leave (asks first if a game is in progress) and
+**Reset** (asks first) on the left, and **Fullscreen** (hides the phone's status and navigation
+bars) and **Pause** on the right. Tap outside a question box to cancel it. A clock that runs out
+turns red and says "out of time". The screen stays on while the clock is open.
 
 ## Testing against sample photos
 

@@ -1,3 +1,4 @@
+import { registerPlugin } from "@capacitor/core";
 import { GoClock, formatClock, type Player } from "./clock";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,8 +12,8 @@ let onExit: () => void = () => {};
 let wakeLock: { release(): Promise<void> } | null = null;
 
 /** Opens the full-screen clock with fresh times; `exit` runs when the user leaves it. */
-export function openClock(mainMs: number, byoMs: number, exit: () => void) {
-  clock = new GoClock(mainMs, byoMs);
+export function openClock(mainMs: number, byoMs: number, extraPeriods: number, exit: () => void) {
+  clock = new GoClock(mainMs, byoMs, extraPeriods);
   onExit = exit;
   $("clock").hidden = false;
   void keepAwake();
@@ -25,6 +26,7 @@ function closeClock() {
   $("clock").hidden = true;
   void wakeLock?.release().catch(() => {});
   wakeLock = null;
+  void setFullscreen(false);
   onExit();
 }
 
@@ -55,11 +57,16 @@ function render() {
     const half = halves[p];
     const v = clock.view(p);
     setText(half.querySelector(".clock-time")!, formatClock(v.ms));
+    // Period counts only appear when extra periods were set up.
+    const periods = clock.extraPeriods > 0;
     let sub = "";
-    if (v.phase === "flagged") sub = "Out of time";
-    else if (!clock.started) sub = "Tap to start the other clock";
-    else if (v.phase === "byo") sub = "Byo-yomi";
-    else if (clock.byoMs > 0) sub = `then ${byoLabel(clock.byoMs)} byo-yomi`;
+    if (v.phase === "flagged") sub = "out of time";
+    else if (!clock.started) sub = "tap to start the other clock";
+    else if (v.phase === "byo") sub = periods ? `in byo-yomi (${v.periods} remaining)` : "in byo-yomi";
+    else if (clock.byoMs > 0) {
+      sub = `with ${byoLabel(clock.byoMs)} byo-yomi`;
+      if (periods) sub += ` (${clock.extraPeriods} ${clock.extraPeriods === 1 ? "period" : "periods"})`;
+    }
     setText(half.querySelector(".clock-sub")!, sub);
     half.classList.toggle("active", clock.active === p && !clock.finished);
     half.classList.toggle("flagged", v.phase === "flagged");
@@ -70,7 +77,45 @@ function render() {
   $("clock-pause-icon").hidden = clock.paused;
   $("clock-play-icon").hidden = !clock.paused;
   $("clock-pause").setAttribute("aria-label", clock.paused ? "Resume" : "Pause");
+  $("clock-full-icon").hidden = fullscreen;
+  $("clock-unfull-icon").hidden = !fullscreen;
+  $("clock-fullscreen").setAttribute("aria-label", fullscreen ? "Exit fullscreen" : "Fullscreen");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Fullscreen: hides the status and navigation bars. The Android app does it natively (see
+// ImmersivePlugin.java), since the WebView's Fullscreen API is only for video; a browser uses
+// the Fullscreen API.
+
+const Immersive = registerPlugin<{ set(opts: { on: boolean }): Promise<void> }>("Immersive");
+let fullscreen = false;
+
+function isNativeApp(): boolean {
+  return Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+}
+
+async function setFullscreen(on: boolean) {
+  if (on === fullscreen) return;
+  try {
+    if (isNativeApp()) await Immersive.set({ on });
+    else if (on) await document.documentElement.requestFullscreen();
+    else if (document.fullscreenElement) await document.exitFullscreen();
+    fullscreen = on;
+  } catch (e) {
+    console.error("Couldn't change fullscreen", e);
+  }
+  render();
+}
+
+// The browser leaves fullscreen on its own when Back or Esc is pressed.
+document.addEventListener("fullscreenchange", () => {
+  if (!isNativeApp() && !document.fullscreenElement && fullscreen) {
+    fullscreen = false;
+    render();
+  }
+});
+
+$("clock-fullscreen").addEventListener("click", () => void setFullscreen(!fullscreen));
 
 /** "30s" under a minute, else m:ss. */
 function byoLabel(ms: number): string {
@@ -113,7 +158,7 @@ $("clock-pause").addEventListener("click", () => {
 $("clock-reset").addEventListener("click", async () => {
   if (!clock?.started) return;
   if (!(await askConfirm("Reset the clock?", "Both clocks go back to their starting times.", "Reset"))) return;
-  if (clock) clock = new GoClock(clock.mainMs, clock.byoMs);
+  if (clock) clock = new GoClock(clock.mainMs, clock.byoMs, clock.extraPeriods);
   render();
 });
 

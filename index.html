@@ -43,9 +43,26 @@
           <h2>Go Clock</h2>
         </div>
         <form id="clock-form" class="card clock-form">
-          <label>Main time <span><input id="clock-main" type="number" min="0" step="1" inputmode="numeric" required /><span class="unit">min</span></span></label>
-          <label>Byo-yomi <span><input id="clock-byo" type="number" min="0" step="1" inputmode="numeric" required /><span class="unit">sec</span></span></label>
-          <p class="hint">Both players get the same time. Once a player's main time runs out, they have the byo-yomi time for each move; 0 means none.</p>
+          <div class="clock-row">
+            <span>Main time</span>
+            <span class="clock-inputs">
+              <input id="clock-main-m" type="number" min="0" step="1" inputmode="numeric" aria-label="Main time minutes" /><span class="unit">m</span>
+              <input id="clock-main-s" type="number" min="0" step="1" inputmode="numeric" max="59" aria-label="Main time seconds" /><span class="unit">s</span>
+            </span>
+          </div>
+          <div class="clock-row">
+            <span>Byo-yomi</span>
+            <span class="clock-inputs">
+              <input id="clock-byo-m" type="number" min="0" step="1" inputmode="numeric" aria-label="Byo-yomi minutes" /><span class="unit">m</span>
+              <input id="clock-byo-s" type="number" min="0" step="1" inputmode="numeric" max="59" aria-label="Byo-yomi seconds" /><span class="unit">s</span>
+            </span>
+          </div>
+          <div class="clock-row">
+            <label for="clock-periods">Extra periods</label>
+            <span class="clock-inputs">
+              <input id="clock-periods" type="number" min="0" step="1" inputmode="numeric" /><span class="unit"></span>
+            </span>
+          </div>
           <p id="clock-error" class="clock-error" hidden>Set some main time or byo-yomi.</p>
           <button type="submit" class="btn primary wide"><i data-lucide="timer"></i><span>Start clock</span></button>
         </form>
@@ -130,11 +147,18 @@
         <span class="clock-time"></span><span class="clock-sub"></span>
       </button>
       <div class="clock-strip">
-        <button id="clock-exit" class="btn" aria-label="Exit clock"><i data-lucide="x"></i></button>
-        <button id="clock-pause" class="btn" aria-label="Pause">
-          <span id="clock-pause-icon"><i data-lucide="pause"></i></span><span id="clock-play-icon" hidden><i data-lucide="play"></i></span>
-        </button>
-        <button id="clock-reset" class="btn" aria-label="Reset clock"><i data-lucide="rotate-ccw"></i></button>
+        <div class="clock-group">
+          <button id="clock-exit" class="btn" aria-label="Exit clock"><i data-lucide="x"></i></button>
+          <button id="clock-reset" class="btn" aria-label="Reset clock"><i data-lucide="rotate-ccw"></i></button>
+        </div>
+        <div class="clock-group">
+          <button id="clock-fullscreen" class="btn" aria-label="Fullscreen">
+            <span id="clock-full-icon"><i data-lucide="maximize"></i></span><span id="clock-unfull-icon" hidden><i data-lucide="minimize"></i></span>
+          </button>
+          <button id="clock-pause" class="btn" aria-label="Pause">
+            <span id="clock-pause-icon"><i data-lucide="pause"></i></span><span id="clock-play-icon" hidden><i data-lucide="play"></i></span>
+          </button>
+        </div>
       </div>
       <button id="clock-bottom" class="clock-half" aria-label="Bottom player's clock">
         <span class="clock-time"></span><span class="clock-sub"></span>

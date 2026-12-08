@@ -499,9 +499,10 @@ main {
   color: var(--muted);
 }
 
+/* Cancel on the left, the action on the right. */
 .modal-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 0.5rem;
 }
 
@@ -537,17 +538,23 @@ main {
   gap: 0.75rem;
 }
 
-.clock-form label {
+.clock-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-weight: 600;
 }
 
-.clock-form input {
+.clock-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 400;
+}
+
+.clock-inputs input {
   font: inherit;
-  width: 5rem;
-  margin-right: 0.35rem;
+  width: 3.2rem;
   padding: 0.3rem 0.45rem;
   border: 0.0625rem solid var(--line);
   border-radius: 0.4rem;
@@ -624,13 +631,17 @@ main {
   font-size: 1.1rem;
 }
 
+/* Exit and Reset at the left edge; Fullscreen and Pause at the right. */
 .clock-strip {
-  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
+  justify-content: space-between;
   padding: 0.5rem 1rem;
+}
+
+.clock-group {
+  display: flex;
+  gap: 0.75rem;
 }
 
 .clock-strip .btn {
@@ -645,14 +656,19 @@ main {
   height: 1.5rem;
 }
 
-/* Exit sits apart from the clock controls, at the strip's left edge. */
-#clock-exit {
-  position: absolute;
-  left: 1rem;
-}
 
-/* Fixed-width unit after each clock setting, so the inputs line up. */
+/* Fixed-width unit after each clock input, so the inputs line up in columns. */
 .clock-form .unit {
   display: inline-block;
-  width: 2rem;
+  width: 0.8rem;
+}
+
+/* Buttons and the clock are tapped and held, so never select their text or show a callout. */
+button,
+.big-btn,
+.clock {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
