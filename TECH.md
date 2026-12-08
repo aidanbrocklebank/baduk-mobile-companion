@@ -149,10 +149,12 @@ implemented yet.
 - `GoClock` is DOM-free timing over a caller-supplied `now` (`performance.now()`). Time is
   charged on `tick`, which the UI calls every animation frame, and on each press. Main time is
   used first, and any overflow in the same tick goes into byo-yomi. Byo-yomi refills when the
-  player ends their turn after main time is gone. Using it up spends one of the extra periods,
-  if any are left, and starts a fresh one (in a loop, in case the page was asleep for several).
-  With none left, the player is flagged and the clock stops. With byo-yomi 0 that's sudden
-  death. Period counts appear under the time only when extra periods were set.
+  player ends their turn after main time is gone. The Periods setting is the total number of
+  byo-yomi periods (0 behaves as 1). Running out of one starts the next (in a loop, in case
+  the page was asleep for several). Running out of the last flags the player and stops the
+  clock. With byo-yomi 0 that's sudden death. Counts appear only when Periods was set: "(Z)"
+  during main time, then "(n left)", counting the periods after the current one, so entering
+  byo-yomi with 3 shows "2 left".
 - Before the first tap, either half starts the *other* player's clock, as on a chess clock. After
   that only the running player's half responds. Taps are on `pointerdown` so a turn ends the
   instant the screen is touched.
@@ -168,7 +170,12 @@ implemented yet.
   the backdrop has the dialog itself as its target, so it's told apart from the dialog's own
   padding by the dialog's bounding rect.
 - Fullscreen: in the Android app, `ImmersivePlugin.java` hides the system bars with
-  `WindowInsetsControllerCompat` (swipe shows them briefly). The WebView's Fullscreen API only
+  `WindowInsetsControllerCompat` (swipe shows them briefly). The page uses
+  `viewport-fit=cover`, so Capacitor's SystemBars passes the insets to CSS
+  (`env(safe-area-inset-*)`) and doesn't pad the WebView. Without it, the padding for the
+  camera cutout stayed in fullscreen as a blank strip where the status bar had been. The top
+  bar pads itself by the top inset. Status bar icons are set light (over the dark top bar) and
+  navigation bar icons dark, in main.ts. The WebView's Fullscreen API only
   hides them for video. In a browser it uses the Fullscreen API. Leaving the clock leaves
   fullscreen.
 - Buttons and the clock overlay have `user-select: none` and no touch callout, because a tap

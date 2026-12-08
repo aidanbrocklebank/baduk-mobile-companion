@@ -78,10 +78,10 @@ Press and hold an entry to delete it from the history (you are asked to confirm 
 ### Go Clock
 
 **Go Clock** on the start screen opens the clock settings: main time and byo-yomi, each in
-minutes and seconds (default 10 minutes and 30 seconds), and extra byo-yomi periods (default 0).
-Both players always get the same. Once a player's main time runs out, they get the byo-yomi time
-for each move, refilled after every move; 0 means none. If a move takes longer than that, an extra
-period is used up and the byo-yomi starts again; with none left, the player is out of time. The
+minutes and seconds (default 10 minutes and 30 seconds), and the number of byo-yomi periods
+(default 0, which means one). Both players always get the same. Once a player's main time runs
+out, they get the byo-yomi time for each move, refilled after every move; 0 means none. If a move
+takes longer than that, the next period starts; after the last one, the player is out of time. The
 last settings are remembered.
 
 Put the phone between the players. Each half of the screen is one player's clock, with the far

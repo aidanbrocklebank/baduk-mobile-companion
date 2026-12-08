@@ -1,5 +1,5 @@
 import "./style.css";
-import { registerPlugin } from "@capacitor/core";
+import { SystemBars, SystemBarsStyle, SystemBarType, registerPlugin } from "@capacitor/core";
 import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { openClock } from "./clock-ui";
@@ -821,6 +821,13 @@ komiInput.addEventListener("input", () => {
 // Overrides the detected size for this photo. A different line count needs a fresh fit, since
 // the old grid's corners may be wrong.
 sizeSelect.addEventListener("change", () => detectBoard([parseInt(sizeSelect.value, 10)]));
+
+// The dark top bar sits behind the status bar, so its icons must be light; the navigation bar
+// over the light page keeps dark ones.
+if (isNativeApp()) {
+  SystemBars.setStyle({ style: SystemBarsStyle.Dark, bar: SystemBarType.StatusBar }).catch(() => {});
+  SystemBars.setStyle({ style: SystemBarsStyle.Light, bar: SystemBarType.NavigationBar }).catch(() => {});
+}
 
 createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
 refresh();

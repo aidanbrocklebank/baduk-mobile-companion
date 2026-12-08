@@ -12,8 +12,8 @@ let onExit: () => void = () => {};
 let wakeLock: { release(): Promise<void> } | null = null;
 
 /** Opens the full-screen clock with fresh times; `exit` runs when the user leaves it. */
-export function openClock(mainMs: number, byoMs: number, extraPeriods: number, exit: () => void) {
-  clock = new GoClock(mainMs, byoMs, extraPeriods);
+export function openClock(mainMs: number, byoMs: number, byoPeriods: number, exit: () => void) {
+  clock = new GoClock(mainMs, byoMs, byoPeriods);
   onExit = exit;
   $("clock").hidden = false;
   void keepAwake();
@@ -57,15 +57,15 @@ function render() {
     const half = halves[p];
     const v = clock.view(p);
     setText(half.querySelector(".clock-time")!, formatClock(v.ms));
-    // Period counts only appear when extra periods were set up.
-    const periods = clock.extraPeriods > 0;
+    // Period counts only appear when a number of periods was set.
+    const periods = clock.byoPeriods > 0;
     let sub = "";
     if (v.phase === "flagged") sub = "out of time";
     else if (!clock.started) sub = "tap to start the other clock";
-    else if (v.phase === "byo") sub = periods ? `in byo-yomi (${v.periods} remaining)` : "in byo-yomi";
+    else if (v.phase === "byo") sub = periods ? `in byo-yomi (${v.periods} left)` : "in byo-yomi";
     else if (clock.byoMs > 0) {
       sub = `with ${byoLabel(clock.byoMs)} byo-yomi`;
-      if (periods) sub += ` (${clock.extraPeriods} ${clock.extraPeriods === 1 ? "period" : "periods"})`;
+      if (periods) sub += ` (${clock.byoPeriods})`;
     }
     setText(half.querySelector(".clock-sub")!, sub);
     half.classList.toggle("active", clock.active === p && !clock.finished);
@@ -158,7 +158,7 @@ $("clock-pause").addEventListener("click", () => {
 $("clock-reset").addEventListener("click", async () => {
   if (!clock?.started) return;
   if (!(await askConfirm("Reset the clock?", "Both clocks go back to their starting times.", "Reset"))) return;
-  if (clock) clock = new GoClock(clock.mainMs, clock.byoMs, clock.extraPeriods);
+  if (clock) clock = new GoClock(clock.mainMs, clock.byoMs, clock.byoPeriods);
   render();
 });
 

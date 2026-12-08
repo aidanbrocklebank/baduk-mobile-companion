@@ -1,8 +1,7 @@
 /**
  * Go clock timing: main time, then byo-yomi (a fixed allowance per move once main time is
- * used up, refilled after every move). Running out of a byo-yomi period uses up one of the
- * extra periods, if any are left, and starts a fresh one; with none left the player is out of
- * time. DOM-free; times come from the caller's `now` (ms).
+ * used up, refilled after every move). There can be several byo-yomi periods: running out of
+ * one starts the next, and running out of the last means the player is out of time. DOM-free; times come from the caller's `now` (ms).
  */
 
 export type Player = 0 | 1;
@@ -12,7 +11,7 @@ export interface PlayerView {
   phase: Phase;
   /** Time left in the current phase, ms (0 once flagged). */
   ms: number;
-  /** Extra byo-yomi periods still unused. */
+  /** Byo-yomi periods left after the current one (in main time, all of them but one). */
   periods: number;
 }
 
@@ -26,10 +25,12 @@ export class GoClock {
   paused = false;
   private last = 0;
 
-  constructor(readonly mainMs: number, readonly byoMs: number, readonly extraPeriods = 0) {
+  /** `byoPeriods` is the number of byo-yomi periods; 0 counts as 1. */
+  constructor(readonly mainMs: number, readonly byoMs: number, readonly byoPeriods = 0) {
     this.main = [mainMs, mainMs];
     this.byo = [byoMs, byoMs];
-    this.periods = [extraPeriods, extraPeriods];
+    const later = Math.max(1, byoPeriods) - 1;
+    this.periods = [later, later];
   }
 
   get started(): boolean {
