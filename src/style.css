@@ -627,6 +627,21 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* Total time, at the player's own edge of their half once the game is over. */
+.clock-half {
+  position: relative;
+}
+
+.clock-total {
+  position: absolute;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom, 0rem));
+  font-size: 1.1rem;
+}
+
+.clock-half.top .clock-total {
+  bottom: calc(1.5rem + env(safe-area-inset-top, 0rem));
+}
+
 .clock-sub {
   min-height: 1.45em;
   font-size: 1.1rem;

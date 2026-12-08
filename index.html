@@ -136,7 +136,7 @@
         <h2 id="confirm-title"></h2>
         <p id="confirm-desc"></p>
         <div class="modal-actions">
-          <button value="cancel" class="btn">Cancel</button>
+          <button id="confirm-cancel" value="cancel" class="btn">Cancel</button>
           <button id="confirm-ok" value="ok" class="btn danger"></button>
         </div>
       </form>
@@ -144,12 +144,13 @@
 
     <div id="clock" class="clock" hidden>
       <button id="clock-top" class="clock-half top" aria-label="Top player's clock">
-        <span class="clock-time"></span><span class="clock-sub"></span>
+        <span class="clock-time"></span><span class="clock-sub"></span><span class="clock-total"></span>
       </button>
       <div class="clock-strip">
         <div class="clock-group">
           <button id="clock-exit" class="btn" aria-label="Exit clock"><i data-lucide="x"></i></button>
           <button id="clock-reset" class="btn" aria-label="Reset clock"><i data-lucide="rotate-ccw"></i></button>
+          <button id="clock-end" class="btn" hidden><i data-lucide="flag"></i><span>End game</span></button>
         </div>
         <div class="clock-group">
           <button id="clock-fullscreen" class="btn" aria-label="Fullscreen">
@@ -161,7 +162,7 @@
         </div>
       </div>
       <button id="clock-bottom" class="clock-half" aria-label="Bottom player's clock">
-        <span class="clock-time"></span><span class="clock-sub"></span>
+        <span class="clock-time"></span><span class="clock-sub"></span><span class="clock-total"></span>
       </button>
     </div>
 

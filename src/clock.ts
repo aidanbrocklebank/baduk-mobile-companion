@@ -1,7 +1,9 @@
 /**
  * Go clock timing: main time, then byo-yomi (a fixed allowance per move once main time is
  * used up, refilled after every move). There can be several byo-yomi periods: running out of
- * one starts the next, and running out of the last means the player is out of time. DOM-free; times come from the caller's `now` (ms).
+ * one starts the next, and running out of the last means the player is out of time. The game
+ * ends then, or when the players agree it's over. DOM-free; times come from the caller's `now`
+ * (ms).
  */
 
 export type Player = 0 | 1;
@@ -13,6 +15,8 @@ export interface PlayerView {
   ms: number;
   /** Byo-yomi periods left after the current one (in main time, all of them but one). */
   periods: number;
+  /** Total thinking time used over the game so far, ms. */
+  used: number;
 }
 
 export class GoClock {
@@ -20,6 +24,9 @@ export class GoClock {
   private byo: [number, number];
   private periods: [number, number];
   private flagged: [boolean, boolean] = [false, false];
+  private used: [number, number] = [0, 0];
+  /** The players agreed the game is over (see `end`). */
+  ended = false;
   /** Whose clock is running (or would run, while paused); null before the first tap. */
   active: Player | null = null;
   paused = false;
@@ -37,8 +44,9 @@ export class GoClock {
     return this.active !== null;
   }
 
+  /** Over: someone ran out of time, or the game was ended. */
   get finished(): boolean {
-    return this.flagged[0] || this.flagged[1];
+    return this.ended || this.flagged[0] || this.flagged[1];
   }
 
   get running(): boolean {
@@ -51,6 +59,7 @@ export class GoClock {
     const p = this.active!;
     let dt = now - this.last;
     this.last = now;
+    this.used[p] += dt;
     const fromMain = Math.min(dt, this.main[p]);
     this.main[p] -= fromMain;
     dt -= fromMain;
@@ -63,6 +72,7 @@ export class GoClock {
       this.byo[p] += this.byoMs;
     }
     if (this.byo[p] <= 0) {
+      this.used[p] += this.byo[p]; // the overrun past zero wasn't time they had
       this.byo[p] = 0;
       this.flagged[p] = true;
     }
@@ -96,12 +106,26 @@ export class GoClock {
     this.paused = paused;
   }
 
-  view(p: Player): PlayerView {
-    const periods = this.periods[p];
-    if (this.flagged[p]) return { phase: "flagged", ms: 0, periods };
-    if (this.main[p] > 0) return { phase: "main", ms: this.main[p], periods };
-    return { phase: "byo", ms: this.byo[p], periods };
+  /** The game is complete: stop both clocks for good. */
+  end(now: number) {
+    if (!this.started || this.finished) return;
+    this.tick(now);
+    this.ended = true;
+    this.paused = false;
   }
+
+  view(p: Player): PlayerView {
+    const periods = this.periods[p], used = this.used[p];
+    if (this.flagged[p]) return { phase: "flagged", ms: 0, periods, used };
+    if (this.main[p] > 0) return { phase: "main", ms: this.main[p], periods, used };
+    return { phase: "byo", ms: this.byo[p], periods, used };
+  }
+}
+
+/** Total time as "12m 05s" (minutes keep counting past an hour), rounded down. */
+export function formatTotal(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, "0")}s`;
 }
 
 /** m:ss, or h:mm:ss from an hour up. Rounds up, so 0:00 only shows once time has run out. */

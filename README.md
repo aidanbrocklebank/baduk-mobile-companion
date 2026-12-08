@@ -87,9 +87,12 @@ last settings are remembered.
 Put the phone between the players. Each half of the screen is one player's clock, with the far
 half shown upside down. To start, the player who moves second (White) taps their half, which
 starts Black's clock. After that, tap your own half when you've played to start your opponent's
-clock. The strip in the middle has **✕** to leave (asks first if a game is in progress) and
-**Reset** (asks first) on the left, and **Fullscreen** (hides the phone's status and navigation
-bars) and **Pause** on the right. Tap outside a question box to cancel it. A clock that runs out
+clock. The strip in the middle has **Fullscreen** (hides the phone's status and navigation bars) and
+**Pause** on the right. On the left, while the clock runs, is **End game**: it pauses and asks
+whether the game is complete, and **Yes** ends it (**No** leaves it paused). While paused or
+over, the left side has **✕** to leave (asks first if a game is in progress) and **Reset** (asks
+first) instead. When the game ends, by End game or by someone running out of time, each half
+shows that player's total time used, e.g. "total time: 23m 41s". Tap outside a question box to cancel it. A clock that runs out
 turns red and says "out of time". The screen stays on while the clock is open.
 
 ## Testing against sample photos

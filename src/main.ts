@@ -1,6 +1,6 @@
 import "./style.css";
 import { SystemBars, SystemBarsStyle, SystemBarType, registerPlugin } from "@capacitor/core";
-import { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
+import { ArrowLeft, ArrowRight, Camera, Check, Flag, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X, createIcons } from "lucide";
 import { BLACK, EMPTY, WHITE, groupAt, scoreArea, type Board, type Stone } from "./board";
 import { openClock } from "./clock-ui";
 import { pointFromEvent, renderDiagram } from "./diagram";
@@ -829,7 +829,7 @@ if (isNativeApp()) {
   SystemBars.setStyle({ style: SystemBarsStyle.Light, bar: SystemBarType.NavigationBar }).catch(() => {});
 }
 
-createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
+createIcons({ icons: { ArrowLeft, ArrowRight, Camera, Check, Flag, History, ImageUp, Maximize, Minimize, Pause, Play, RefreshCw, RotateCcw, Timer, Trash2, UserPen, X } });
 refresh();
 
 // Warm KataGo up in the background so the first photo doesn't wait for the model.

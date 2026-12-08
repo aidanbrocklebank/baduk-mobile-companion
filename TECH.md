@@ -165,6 +165,10 @@ implemented yet.
 - A Screen Wake Lock is held while the clock is open, and taken again on `visibilitychange`
   because the browser drops it whenever the page is hidden. It's best-effort, since it needs a
   secure context, so plain-http LAN testing won't get one.
+- End game: shown in place of Exit and Reset only while the clock runs (`clock.running`), so
+  neither can be hit by accident mid-game. It pauses, then asks; Yes calls `GoClock.end`
+  (`ended`, part of `finished`). `GoClock` adds every charged ms to the player's `used` total
+  (minus any overrun past zero when flagged), shown under each half once `finished`.
 - `#confirm-dialog` is a generic confirmation modal (`askConfirm` in clock-ui.ts) used by
   Reset and Leave. All `dialog.modal`s close as "cancel" on a backdrop tap (main.ts). A click on
   the backdrop has the dialog itself as its target, so it's told apart from the dialog's own
