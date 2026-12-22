@@ -1,4 +1,4 @@
-# Go Companion (repo: go-photo-scorer)
+# Go Mobile Companion (repo: baduk-mobile-companion)
 
 A web app that takes a photo of a physical Go board, reads it into a logical board, has KataGo
 suggest dead stones, and scores it with Chinese (area) rules. It's for use on a phone (Pixel 8a)
@@ -26,7 +26,10 @@ for future sessions. Put the in-depth material in `TECH.md`.
 - `onnxruntime-web` (wasm) runs a KataGo b18c384nbt network exported to ONNX.
 - Python (in `model-build/`, its own venv) is used only to export the model, never at runtime.
 - Capacitor 8 wraps `dist/` as an Android app (`android/`, app id
-  `com.aidanbrocklebank.gophotoscorer`). Gradle needs JDK 21 (`C:\path\to\jdk-21`).
+  `io.github.aidanbrocklebank.badukmobilecompanion`). Gradle needs
+  JDK 21: set `JAVA_HOME` to a JDK 21.
+- GitHub Pages hosts the site at https://aidanbrocklebank.github.io/baduk-mobile-companion/.
+  `.github/workflows/pages.yml` deploys every push to `main`, taking the model from a release asset.
 - `public/models/katago.onnx` (115 MB) is generated and gitignored, as are `model-build/.venv`,
   `model-build/dl` and `model-build/katago-src`. See README for how to regenerate it.
 
@@ -47,12 +50,12 @@ for future sessions. Put the in-depth material in `TECH.md`.
 
 ```bash
 npm install
-npm run dev                       # Vite on :5173, LAN-visible; don't start if already running
+npm run dev                       # Vite on :5173/baduk-mobile-companion/, LAN-visible; don't start if already running
 npm run check                     # tsc type-check; run before handing changes over
 npm run build                     # tsc + static build to dist/
 npm run apk                       # build + cap sync + debug APK (set JAVA_HOME to JDK 21 first)
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.aidanbrocklebank.gophotoscorer/.MainActivity
+adb shell am start -n io.github.aidanbrocklebank.badukmobilecompanion/.MainActivity
 npm run samples -- <outDir>       # read every sample photo, diff against ground truth, write overlays
 npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's ground truth
 ```
@@ -65,7 +68,7 @@ npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's 
 - KataGo changes: `tools/check-katago.ts`, and compare with `model-build/check_onnx.py` for
   encoding changes.
 - UI: drive it in a browser MCP at phone width (~412 px). File inputs are easiest to fill by
-  fetching `/samples/<name>.jpg` in-page and dispatching `change` with a DataTransfer.
+  fetching `/baduk-mobile-companion/samples/<name>.jpg` in-page and dispatching `change` with a DataTransfer.
 - There is no unit test suite beyond these harnesses.
 
 ## Invariants & gotchas
@@ -78,6 +81,11 @@ npx tsx tools/check-katago.ts     # KataGo dead stones + score on each sample's 
 - The Cache API, multi-threaded wasm and SharedArrayBuffer only work in a secure context, so
   plain-http LAN testing on the phone is single-threaded and doesn't keep the model in the
   Cache API.
+- This repo is public. Keep personal details out of it: local paths, and names, places or
+  location metadata in sample photos.
+- The site's base path is `/baduk-mobile-companion/`, but the APK needs `/`, so `npm run apk`
+  builds with `--mode android`. A plain `npm run build` before `cap sync` gives a blank app.
+- The IndexedDB name is still `go-photo-scorer`, the app's old name. Renaming it loses saved games.
 - KataGo must never block the UI flow. Its answers only fill in dead marks the user hasn't
   touched (see TECH.md, UI).
 - Browser bundles alias `onnxruntime-web` to `onnxruntime-web/wasm` (vite.config.ts). Node tools

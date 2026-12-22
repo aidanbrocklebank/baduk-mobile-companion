@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.aidanbrocklebank.gophotoscorer",
-  appName: "Go Scorer",
+  appId: "io.github.aidanbrocklebank.badukmobilecompanion",
+  appName: "Go Mobile Companion",
   webDir: "dist",
   plugins: {
     // The page draws under the system bars (viewport-fit=cover) and pads itself with the

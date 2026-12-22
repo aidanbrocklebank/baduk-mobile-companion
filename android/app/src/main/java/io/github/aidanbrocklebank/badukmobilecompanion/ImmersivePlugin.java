@@ -1,4 +1,4 @@
-package com.aidanbrocklebank.gophotoscorer;
+package io.github.aidanbrocklebank.badukmobilecompanion;
 
 import android.view.Window;
 

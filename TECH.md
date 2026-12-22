@@ -71,7 +71,7 @@ The Node tools load JPEGs through `tools/jpeg.ts`, which applies EXIF orientatio
 does. Phone photos are stored sideways with an orientation tag, and ignoring it gives a rotated
 board.
 
-Known failures with no ground truth yet (in the phone's `Pictures/Go Photo Scorer` album):
+Known failures with no ground truth yet (in the phone's old `Pictures/Go Photo Scorer` album):
 three real 9×9 photos from 10 Nov and 2 Dec get a misplaced grid. One is a pale board with a
 patterned border, shifted half a cell. The other two are squashed into part of the board.
 
@@ -99,9 +99,10 @@ oblique one, so there's no offset correction yet.
   least 0.24 from the threshold. The cost was about 0.45 s vs 1.5 s vs 3 s in Node, so we use 1.
   In desktop Firefox, a run takes about 0.4 s with cross-origin isolation (multi-threaded wasm)
   and was about 3.3 s single-threaded with 4 symmetries.
-- **Threads:** `vite.config.ts` sends COOP/COEP headers so the page is cross-origin isolated
+- **Threads:** the dev and preview servers (`vite.config.ts`) send COOP/COEP headers so the page is cross-origin isolated
   and onnxruntime can use threaded wasm. That only takes effect in a secure context
   (localhost/https). Plain-http LAN access on the phone stays single-threaded.
+  The hosted site gets the headers from a service worker instead (see Hosting).
 - **Dead stones:** per connected chain, mean ownership × colour sign < −0.4 means dead. Seki
   stones sit near 0 and stay alive. Unsettled (mid-game) groups also stay alive, which is
   deliberate: the user marks those by hand.
@@ -193,7 +194,7 @@ implemented yet.
 
 ## History (`src/history.ts`)
 
-- IndexedDB database `go-photo-scorer`. Store `games` holds the small records (size, grid `H`,
+- IndexedDB database `go-photo-scorer` (the app's old name, kept so saved games survive). Store `games` holds the small records (size, grid `H`,
   stones, dead, uncertain, komi, names, timestamps). Store `photos` holds the 1600 px working
   photo as a JPEG, keyed by game id, so listing the history doesn't load the photos.
 - A game is saved the first time it reaches stage 3 (`goTo(3)` → `persistGame`). After that, the
@@ -222,6 +223,29 @@ implemented yet.
   confirmation. The click that ends a long press is swallowed so it doesn't open the game.
   `-webkit-touch-callout: none` and `user-select: none` stop the WebView's own long-press UI.
 
+## Hosting (GitHub Pages)
+
+- `.github/workflows/pages.yml` builds on every push to `main` and deploys `dist/`. The model is
+  over git's 100 MB file limit, so it's an asset on the `katago-model-v1` release, and the
+  workflow downloads it into `dist/models/` after the build.
+- Pages can't set response headers. `coi-serviceworker` (npm, pinned) re-serves every response
+  with COOP/COEP, which makes the page cross-origin isolated. A small plugin in `vite.config.ts`
+  copies it to the site root and adds its script tag. It can't go through the bundler, because it
+  registers its own script URL and its folder sets its scope. The first visit reloads the page
+  once, when the worker takes over.
+- Only one service worker can control a scope, so an offline/PWA worker would have to be merged
+  with this one.
+- The site lives under `/baduk-mobile-companion/` (Vite `base`). Capacitor serves the APK's files
+  from `/`, so `npm run apk` uses `vite build --mode android`, which sets base `/` and leaves out
+  the service worker. The model URL is relative, so it works under both.
+
+## Android app ID
+
+It was `com.aidanbrocklebank.gophotoscorer` until December 2026, and is now
+`io.github.aidanbrocklebank.badukmobilecompanion`. Android treats that as a different app with its
+own empty storage. Both serve the page from `https://localhost`, so the WebView's IndexedDB and
+Local Storage folders can be copied from one to the other.
+
 ## Prior art
 
 - kaya-go on Hugging Face: ONNX KataGo models (b28 only, very large) and "moku" RT-DETR Go board
@@ -235,7 +259,7 @@ implemented yet.
   and never deletes it. Left alone, every shot piled up there at full size, out of the gallery.
 - A local Capacitor plugin (`CameraCaptures`, registered in `MainActivity`) has
   `moveToGallery()`. It copies every `.jpg` in that folder into MediaStore under
-  `Pictures/Go Photo Scorer` (named `IMG_<date>_<time>.jpg`, with `DATE_TAKEN` from the file
+  `Pictures/Go Mobile Companion` (named `IMG_<date>_<time>.jpg`, with `DATE_TAKEN` from the file
   time), then deletes the temp file. Empty files (cancelled captures) are just deleted, and a
   failed copy keeps its file for the next call.
 - JS calls it after `loadPhoto` settles, for both inputs (Android's chooser can offer the camera

@@ -1,4 +1,7 @@
-# Go Companion
+# Go Mobile Companion
+
+> The code and docs in this repo were written almost entirely by [Claude](https://claude.com/claude-code),
+> directed and tested by me.
 
 Photograph a finished Go game on a physical board. The app reads the stones, has KataGo suggest
 which groups are dead, and counts the result with Chinese (area) scoring. It also has a Go clock
@@ -6,6 +9,8 @@ for over-the-board play.
 
 Everything runs in the browser. The KataGo network runs locally through onnxruntime-web, so no
 server is needed beyond the static files.
+
+**Try it:** https://aidanbrocklebank.github.io/baduk-mobile-companion/
 
 ## Setup
 
@@ -32,12 +37,23 @@ git -C katago-src sparse-checkout set python
 ## Running
 
 ```bash
-npm run dev        # http://localhost:5173, also reachable from a phone on the same network
+npm run dev        # http://localhost:5173/baduk-mobile-companion/, also reachable from a phone on the same network
 npm run build      # static site in dist/
 ```
 
-On the phone, open `http://<pc-ip>:5173`. The first analysis downloads the model (115 MB),
+On the phone, open `http://<pc-ip>:5173/baduk-mobile-companion/`. The first analysis downloads the model (115 MB),
 after which the browser caches it.
+
+## Hosting
+
+Every push to `main` builds the site and deploys it to GitHub Pages
+(`.github/workflows/pages.yml`). The model is too big for git, so the workflow downloads it from
+the `katago-model-v1` release. To publish it (once, or under a new tag for a new model, updating
+`MODEL_RELEASE` in the workflow to match):
+
+```bash
+gh release create katago-model-v1 public/models/katago.onnx --title "KataGo model" --notes-file public/models/KATAGO-NETWORK-LICENSE.txt
+```
 
 ## Android app
 
@@ -45,10 +61,9 @@ The app also builds as an Android APK (Capacitor). The APK bundles everything, i
 KataGo model, so it works offline and doesn't need the PC.
 
 Requirements: the Android SDK (`android/local.properties` points `sdk.dir` at it, and is
-gitignored) and JDK 21.
+gitignored) and JDK 21. Set `JAVA_HOME` to a JDK 21 before building.
 
 ```powershell
-$env:JAVA_HOME = "C:\path\to\jdk-21"
 npm run apk        # -> android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -106,3 +121,14 @@ npm run samples                 # detects + reads every samples/*.jpg, compares 
                                 # writes overlay images to out/
 npx tsx tools/check-katago.ts   # dead-stone suggestions + score for each sample's ground truth
 ```
+
+## Credits and licence
+
+The dead-stone suggestions come from [KataGo](https://github.com/lightvector/KataGo) by David J Wu
+(lightvector). The app uses one of the networks from
+[KataGo's distributed training run](https://katagotraining.org/), converted to ONNX. The network
+is covered by the [KataGo Neural Network License](https://katagotraining.org/network_license/),
+which ships next to the model as
+[`models/KATAGO-NETWORK-LICENSE.txt`](public/models/KATAGO-NETWORK-LICENSE.txt).
+
+Everything else in this repo is under the [MIT licence](LICENSE).

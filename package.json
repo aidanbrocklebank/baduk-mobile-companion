@@ -1,5 +1,5 @@
 {
-  "name": "go-photo-scorer",
+  "name": "baduk-mobile-companion",
   "version": "1.0.0",
   "description": "",
   "scripts": {
@@ -8,15 +8,16 @@
     "check": "tsc",
     "preview": "vite preview",
     "samples": "tsx tools/run-samples.ts",
-    "apk": "npm run build && cap sync android && cd android && .\\gradlew.bat assembleDebug"
+    "apk": "tsc && vite build --mode android && cap sync android && cd android && .\\gradlew.bat assembleDebug"
   },
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "devDependencies": {
     "@capacitor/android": "^8.5.3",
     "@capacitor/cli": "^8.5.3",
     "@types/node": "^26.6.5",
+    "coi-serviceworker": "0.1.7",
     "jpeg-js": "^0.4.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

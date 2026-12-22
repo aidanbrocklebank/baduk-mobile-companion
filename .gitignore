@@ -1,7 +1,8 @@
 node_modules/
 dist/
 out/
-public/models/
+public/models/*
+!public/models/KATAGO-NETWORK-LICENSE.txt
 model-build/.venv/
 model-build/dl/
 model-build/katago-src/

@@ -20,6 +20,7 @@ export interface SavedGame {
   whiteName: string;
 }
 
+// The app's old name. Renaming it would lose everyone's saved games.
 const DB_NAME = "go-photo-scorer";
 const GAMES = "games";
 const PHOTOS = "photos";

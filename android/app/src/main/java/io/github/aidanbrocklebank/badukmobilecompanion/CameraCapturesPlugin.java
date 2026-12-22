@@ -1,4 +1,4 @@
-package com.aidanbrocklebank.gophotoscorer;
+package io.github.aidanbrocklebank.badukmobilecompanion;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -25,11 +25,11 @@ import java.io.OutputStream;
  * When the page's camera input is used, Capacitor's BridgeWebChromeClient has the camera app
  * write the photo to a temp file in the app's external Pictures folder, and never deletes it.
  * The JS side calls moveToGallery() once it has decoded the photo, and every file there is
- * copied into MediaStore (Pictures/Go Photo Scorer) and then deleted.
+ * copied into MediaStore (Pictures/Go Mobile Companion) and then deleted.
  */
 @CapacitorPlugin(name = "CameraCaptures")
 public class CameraCapturesPlugin extends Plugin {
-    private static final String ALBUM = Environment.DIRECTORY_PICTURES + "/Go Photo Scorer";
+    private static final String ALBUM = Environment.DIRECTORY_PICTURES + "/Go Mobile Companion";
 
     @PluginMethod
     public void moveToGallery(PluginCall call) {
