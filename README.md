@@ -1,14 +1,11 @@
 # Go Mobile Companion
 
-> The code and docs in this repo were written almost entirely by [Claude](https://claude.com/claude-code),
-> directed and tested by me.
+> [!NOTE]
+> This repository was entirely created with Claude Code.
 
-Photograph a finished Go game on a physical board. The app reads the stones, has KataGo suggest
-which groups are dead, and counts the result with Chinese (area) scoring. It also has a Go clock
-for over-the-board play.
+This webapp is a helpful companion for playing go (baduk) over the board. It's primary feature is to analyse a photograph of a board and tell you the score, but it also has a chess-style clock for keeping time.
 
-Everything runs in the browser. The KataGo network runs locally through onnxruntime-web, so no
-server is needed beyond the static files.
+The scoring is assisted by KataGo, which runs locally in the browser, to give a fairly accurate guess as to which groups are dead. It then tells you the score based on area (e.g. Chinese rules) with an adjustable komi for white.
 
 **Try it:** https://aidanbrocklebank.github.io/baduk-mobile-companion/
 
@@ -68,7 +65,7 @@ npm run apk        # -> android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Using it
+## Usage
 
 Set the komi at the top. The board size is detected, but you can override it there too. Then
 press **Camera** or **Gallery**. The app reads the board and opens at step 2:
