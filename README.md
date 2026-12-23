@@ -3,7 +3,7 @@
 > [!NOTE]
 > This repository was entirely created with Claude Code.
 
-This webapp is a helpful companion for playing go (baduk) over the board. It's primary feature is to analyse a photograph of a board and tell you the score, but it also has a chess-style clock for keeping time.
+This webapp is a helpful companion for playing go (baduk) over the board. Its primary feature is to analyse a photograph of a board and tell you the score, but it also has a chess-style clock for keeping time.
 
 The scoring is assisted by KataGo, which runs locally in the browser, to give a fairly accurate guess as to which groups are dead. It then tells you the score based on area (e.g. Chinese rules) with an adjustable komi for white.
 
